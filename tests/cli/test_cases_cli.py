@@ -12,6 +12,8 @@ def test_schema_export_creates_all_contract_schemas(tmp_path) -> None:
         "request-1.0.json",
         "decision-1.0.json",
         "event-1.0.json",
+        "trace-event-1.0.json",
+        "manifest-1.0.json",
         "result-1.0.json",
     }.issubset({path.name for path in tmp_path.rglob("*.json")})
 

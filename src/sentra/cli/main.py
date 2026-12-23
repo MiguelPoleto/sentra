@@ -8,7 +8,8 @@ from pydantic import BaseModel
 
 from sentra.contracts.case import CaseRecord
 from sentra.contracts.decision import PolicyDecision
-from sentra.contracts.event import EventRecord
+from sentra.contracts.event import EventRecord, TraceEvent, trace_event_json_schema
+from sentra.contracts.manifest import RunManifest
 from sentra.contracts.profile import AttackerProfile
 from sentra.contracts.request import AuthorizationRequest
 from sentra.contracts.result import RunResult
@@ -22,6 +23,8 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     PolicyDecision,
     EventRecord,
     RunResult,
+    TraceEvent,
+    RunManifest,
 )
 
 
@@ -113,11 +116,18 @@ def schema_export(args: argparse.Namespace) -> int:
         "PolicyDecision": "decision",
         "EventRecord": "event",
         "RunResult": "result",
+        "TraceEvent": "trace-event",
+        "RunManifest": "manifest",
     }
     for model in CONTRACT_MODELS:
         destination = output / f"{names[model.__name__]}-1.0.json"
+        schema = (
+            trace_event_json_schema()
+            if model is TraceEvent
+            else model.model_json_schema(mode="validation")
+        )
         destination.write_text(
-            json.dumps(model.model_json_schema(mode="validation"), indent=2) + "\n",
+            json.dumps(schema, indent=2) + "\n",
             encoding="utf-8",
         )
         print(destination)

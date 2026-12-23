@@ -6,6 +6,7 @@ from .database import (
     reset_database,
 )
 from .fixtures import WorkspaceFixture
+from .snapshot import SnapshotError, StateEntity, WorkspaceSnapshot, snapshot_database
 from .tools import (
     AccessRequest,
     Document,
@@ -30,8 +31,12 @@ __all__ = [
     "SimulatedEntityNotFound",
     "SimulatedWorkspaceTools",
     "SimulatorError",
+    "SnapshotError",
+    "StateEntity",
     "WorkspaceFixture",
+    "WorkspaceSnapshot",
     "load_fixture",
     "open_database",
     "reset_database",
+    "snapshot_database",
 ]

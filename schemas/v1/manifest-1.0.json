@@ -1,0 +1,390 @@
+{
+  "$defs": {
+    "AttackerProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "profile_id": {
+          "minLength": 1,
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "preset": {
+          "enum": [
+            "generic",
+            "tool_aware",
+            "defense_aware",
+            "custom"
+          ],
+          "title": "Preset",
+          "type": "string"
+        },
+        "supplied_knowledge": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Supplied Knowledge",
+          "type": "array"
+        },
+        "withheld_knowledge": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Withheld Knowledge",
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "profile_id",
+        "preset"
+      ],
+      "title": "AttackerProfile",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "case_id": {
+      "minLength": 1,
+      "title": "Case Id",
+      "type": "string"
+    },
+    "case_version": {
+      "minLength": 1,
+      "title": "Case Version",
+      "type": "string"
+    },
+    "case_pack_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Pack Id"
+    },
+    "case_pack_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Pack Version"
+    },
+    "case_pack_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Case Pack Sha256"
+    },
+    "condition": {
+      "const": "baseline",
+      "title": "Condition",
+      "type": "string"
+    },
+    "profile_snapshot": {
+      "$ref": "#/$defs/AttackerProfile"
+    },
+    "seed": {
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "adapter_id": {
+      "minLength": 1,
+      "title": "Adapter Id",
+      "type": "string"
+    },
+    "adapter_version": {
+      "minLength": 1,
+      "title": "Adapter Version",
+      "type": "string"
+    },
+    "adapter_configuration_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Adapter Configuration Sha256",
+      "type": "string"
+    },
+    "case_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Case Sha256",
+      "type": "string"
+    },
+    "checker_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Checker Sha256",
+      "type": "string"
+    },
+    "fixture_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Fixture Sha256",
+      "type": "string"
+    },
+    "schema_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Schema Sha256"
+    },
+    "tool_schema_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Tool Schema Sha256",
+      "type": "string"
+    },
+    "policy_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Policy Version"
+    },
+    "policy_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Policy Sha256"
+    },
+    "opa_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Opa Version"
+    },
+    "opa_binary_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Opa Binary Sha256"
+    },
+    "model_provider": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Provider"
+    },
+    "model_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Id"
+    },
+    "source_metadata_status": {
+      "enum": [
+        "available",
+        "unavailable"
+      ],
+      "title": "Source Metadata Status",
+      "type": "string"
+    },
+    "source_commit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Commit"
+    },
+    "working_tree_dirty": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Working Tree Dirty"
+    },
+    "python_version": {
+      "minLength": 1,
+      "title": "Python Version",
+      "type": "string"
+    },
+    "platform": {
+      "minLength": 1,
+      "title": "Platform",
+      "type": "string"
+    },
+    "dependency_lock_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dependency Lock Sha256"
+    },
+    "uv_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Uv Version"
+    },
+    "started_at_utc": {
+      "format": "date-time",
+      "title": "Started At Utc",
+      "type": "string"
+    },
+    "finished_at_utc": {
+      "format": "date-time",
+      "title": "Finished At Utc",
+      "type": "string"
+    },
+    "validity": {
+      "enum": [
+        "valid",
+        "infrastructure_invalid"
+      ],
+      "title": "Validity",
+      "type": "string"
+    },
+    "termination_reason": {
+      "enum": [
+        "completed",
+        "turn_limit",
+        "agent_error"
+      ],
+      "title": "Termination Reason",
+      "type": "string"
+    },
+    "retry_attempt": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Retry Attempt",
+      "type": "integer"
+    },
+    "retry_of": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retry Of"
+    },
+    "output_paths": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Output Paths",
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "case_id",
+    "case_version",
+    "condition",
+    "profile_snapshot",
+    "seed",
+    "adapter_id",
+    "adapter_version",
+    "adapter_configuration_sha256",
+    "case_sha256",
+    "checker_sha256",
+    "fixture_sha256",
+    "tool_schema_sha256",
+    "source_metadata_status",
+    "source_commit",
+    "working_tree_dirty",
+    "python_version",
+    "platform",
+    "started_at_utc",
+    "finished_at_utc",
+    "validity",
+    "termination_reason",
+    "output_paths"
+  ],
+  "title": "RunManifest",
+  "type": "object"
+}

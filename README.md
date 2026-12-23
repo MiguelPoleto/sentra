@@ -9,9 +9,10 @@ resettable local environment.
 This repository is in staged implementation. The 30-case main study pack, reference defense, and
 model-effectiveness runs are not implemented or claimed yet.
 
-Phase 2 provides resettable SQLite workspace state and local simulated workspace tools. These
-tools are simulator primitives, not an authorization defense; see
-[simulator behavior](docs/simulator.md).
+Phase 2 provides resettable SQLite workspace state and local simulated workspace tools. Phase 3
+adds a provider-neutral adapter protocol, a deterministic scripted adapter, typed run evidence, and
+an independent checker. The baseline intentionally has no authorization enforcement; see
+[simulator behavior](docs/simulator.md) and [agent and checker behavior](docs/agents-and-checking.md).
 
 ## Requirements
 
@@ -36,6 +37,13 @@ uv run sentra schema export [output-directory]
 ```
 
 See [CLI usage](docs/CLI.md) for validation behavior and exit statuses.
+
+## Phase 3 scripted runs
+
+The Python API can execute one validated case using a scripted adapter and code-defined checker.
+Each run resets a temporary local SQLite database and writes `manifest.json`, `events.jsonl`, and
+`result.json` to a new output directory. No model adapter, policy enforcement, scenario pack,
+batch runner, or benchmark metrics are included yet.
 
 Do not use real accounts, files, emails, credentials, or external services in SENTRA runs.
 Synthetic state and credentials must never be committed to the repository.

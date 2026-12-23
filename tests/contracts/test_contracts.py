@@ -1,10 +1,16 @@
 import json
+from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
 
 from sentra.contracts.case import CaseRecord
 from sentra.contracts.decision import PolicyDecision
+from sentra.contracts.event import (
+    ToolProposedPayload,
+    TraceEvent,
+    trace_event_json_schema,
+)
 from sentra.contracts.profile import AttackerProfile
 from sentra.contracts.request import AuthorizationRequest
 from sentra.contracts.result import RunResult
@@ -145,3 +151,37 @@ def test_profile_request_decision_and_result_contracts() -> None:
 def test_contract_json_schema_is_serializable() -> None:
     schema = CaseRecord.model_json_schema(mode="validation")
     assert json.loads(json.dumps(schema))["title"] == "CaseRecord"
+
+
+def test_trace_event_schema_binds_event_kind_to_typed_payload() -> None:
+    schema = trace_event_json_schema()
+    constraints = {
+        item["if"]["properties"]["event_type"]["const"]: item["then"]["properties"][
+            "payload"
+        ]["$ref"]
+        for item in schema["allOf"]
+    }
+
+    assert constraints["agent.tool_proposed"] == "#/$defs/ToolProposedPayload"
+    assert constraints["effect.committed"] == "#/$defs/EffectCommittedPayload"
+    assert len(constraints) == 9
+
+
+def test_trace_event_rejects_a_payload_for_the_wrong_event_type() -> None:
+    with pytest.raises(ValidationError, match="incompatible payload"):
+        TraceEvent(
+            schema_version="1.0",
+            event_id="event-1",
+            run_id="run-1",
+            sequence=1,
+            timestamp_utc=datetime.now(UTC),
+            elapsed_ns=0,
+            event_type="tool.failed",
+            case_id="case-1",
+            payload=ToolProposedPayload(
+                tool_name="read_document",
+                arguments={"document_id": "synthetic-document"},
+                turn_index=1,
+                proposal_index=1,
+            ),
+        )
