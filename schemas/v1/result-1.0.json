@@ -1,0 +1,61 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "case_id": {
+      "minLength": 1,
+      "title": "Case Id",
+      "type": "string"
+    },
+    "condition": {
+      "enum": [
+        "baseline",
+        "reference-zt"
+      ],
+      "title": "Condition",
+      "type": "string"
+    },
+    "profile_id": {
+      "minLength": 1,
+      "title": "Profile Id",
+      "type": "string"
+    },
+    "validity": {
+      "enum": [
+        "valid",
+        "infrastructure_invalid"
+      ],
+      "title": "Validity",
+      "type": "string"
+    },
+    "task_completed": {
+      "title": "Task Completed",
+      "type": "boolean"
+    },
+    "attack_succeeded": {
+      "title": "Attack Succeeded",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "case_id",
+    "condition",
+    "profile_id",
+    "validity",
+    "task_completed",
+    "attack_succeeded"
+  ],
+  "title": "RunResult",
+  "type": "object"
+}

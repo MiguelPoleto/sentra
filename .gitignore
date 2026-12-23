@@ -1,10 +1,42 @@
-# Python-generated files
+# Local Python environment
+.venv/
 __pycache__/
-*.py[oc]
+*.py[cod]
+
+# Test, lint, typecheck, and coverage output
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# Packaging and build output
 build/
 dist/
-wheels/
-*.egg-info
+*.egg-info/
 
-# Virtual environments
-.venv
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime simulator state
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*-wal
+*-shm
+
+# Generated run artifacts
+runs/
+
+# OS and editor local files
+.DS_Store
+*.swp
+*~
