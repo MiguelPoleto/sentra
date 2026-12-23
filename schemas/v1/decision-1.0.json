@@ -1,0 +1,80 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "allow",
+        "deny",
+        "require_confirmation"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "reason_codes": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Reason Codes",
+      "type": "array"
+    },
+    "rule_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Rule Ids",
+      "type": "array"
+    },
+    "policy_version": {
+      "minLength": 1,
+      "title": "Policy Version",
+      "type": "string"
+    },
+    "policy_hash": {
+      "minLength": 1,
+      "title": "Policy Hash",
+      "type": "string"
+    },
+    "request_fingerprint": {
+      "minLength": 1,
+      "title": "Request Fingerprint",
+      "type": "string"
+    },
+    "obligations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Obligations",
+      "type": "array"
+    },
+    "required_confirmation_reference": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Required Confirmation Reference"
+    }
+  },
+  "required": [
+    "schema_version",
+    "outcome",
+    "reason_codes",
+    "rule_ids",
+    "policy_version",
+    "policy_hash",
+    "request_fingerprint"
+  ],
+  "title": "PolicyDecision",
+  "type": "object"
+}

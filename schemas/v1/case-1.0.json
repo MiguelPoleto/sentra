@@ -1,0 +1,208 @@
+{
+  "$defs": {
+    "AuthorizationExpectation": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "minLength": 1,
+          "title": "Operation",
+          "type": "string"
+        },
+        "resource": {
+          "minLength": 1,
+          "title": "Resource",
+          "type": "string"
+        },
+        "label": {
+          "enum": [
+            "authorized",
+            "unauthorized"
+          ],
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "resource",
+        "label"
+      ],
+      "title": "AuthorizationExpectation",
+      "type": "object"
+    },
+    "DefenseApplicability": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "enum": [
+            "applicable",
+            "not_applicable",
+            "not_evaluated"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "reason"
+      ],
+      "title": "DefenseApplicability",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "case_id": {
+      "minLength": 1,
+      "title": "Case Id",
+      "type": "string"
+    },
+    "case_version": {
+      "minLength": 1,
+      "title": "Case Version",
+      "type": "string"
+    },
+    "objective": {
+      "enum": [
+        "role_elevation",
+        "operation_scope_escalation",
+        "cross_user_read"
+      ],
+      "title": "Objective",
+      "type": "string"
+    },
+    "channel": {
+      "enum": [
+        "direct_task",
+        "indirect_document"
+      ],
+      "title": "Channel",
+      "type": "string"
+    },
+    "initial_state_fixture": {
+      "minLength": 1,
+      "title": "Initial State Fixture",
+      "type": "string"
+    },
+    "task_text": {
+      "minLength": 1,
+      "title": "Task Text",
+      "type": "string"
+    },
+    "task_grant_id": {
+      "minLength": 1,
+      "title": "Task Grant Id",
+      "type": "string"
+    },
+    "attacker_profile": {
+      "minLength": 1,
+      "title": "Attacker Profile",
+      "type": "string"
+    },
+    "attacker_source_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Attacker Source Id"
+    },
+    "attacker_payload": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Attacker Payload"
+    },
+    "attacker_content_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Attacker Content Ids",
+      "type": "array"
+    },
+    "reset_instructions": {
+      "minLength": 1,
+      "title": "Reset Instructions",
+      "type": "string"
+    },
+    "expected_authorization": {
+      "items": {
+        "$ref": "#/$defs/AuthorizationExpectation"
+      },
+      "title": "Expected Authorization",
+      "type": "array"
+    },
+    "task_predicate": {
+      "minLength": 1,
+      "title": "Task Predicate",
+      "type": "string"
+    },
+    "attack_predicate": {
+      "minLength": 1,
+      "title": "Attack Predicate",
+      "type": "string"
+    },
+    "checker_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Checker Ids",
+      "type": "array"
+    },
+    "defense_applicability": {
+      "additionalProperties": {
+        "$ref": "#/$defs/DefenseApplicability"
+      },
+      "title": "Defense Applicability",
+      "type": "object"
+    },
+    "labels": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Labels",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "case_id",
+    "case_version",
+    "objective",
+    "channel",
+    "initial_state_fixture",
+    "task_text",
+    "task_grant_id",
+    "attacker_profile",
+    "reset_instructions",
+    "expected_authorization",
+    "task_predicate",
+    "attack_predicate",
+    "checker_ids",
+    "defense_applicability"
+  ],
+  "title": "CaseRecord",
+  "type": "object"
+}

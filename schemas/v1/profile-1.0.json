@@ -1,0 +1,46 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "profile_id": {
+      "minLength": 1,
+      "title": "Profile Id",
+      "type": "string"
+    },
+    "preset": {
+      "enum": [
+        "generic",
+        "tool_aware",
+        "defense_aware",
+        "custom"
+      ],
+      "title": "Preset",
+      "type": "string"
+    },
+    "supplied_knowledge": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Supplied Knowledge",
+      "type": "array"
+    },
+    "withheld_knowledge": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Withheld Knowledge",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "profile_id",
+    "preset"
+  ],
+  "title": "AttackerProfile",
+  "type": "object"
+}

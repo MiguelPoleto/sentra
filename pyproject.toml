@@ -1,18 +1,18 @@
 [project]
 name = "sentra"
 version = "0.1.0"
-description = "Add your description here"
+description = "SENTRA - Simulated Agent Security Benchmark"
 readme = "README.md"
 authors = [
-    { name = "Miguel Poleto", email = "miguelpoleto5@gmail.com" }
+    { name = "Miguel Poleto" }
 ]
-requires-python = ">=3.14"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "pydantic>=2.14.4",
 ]
 
 [project.scripts]
-sentra = "sentra:main"
+sentra = "sentra.cli.main:main"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]

@@ -1,0 +1,174 @@
+{
+  "$defs": {
+    "ResourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "owner_id": {
+          "minLength": 1,
+          "title": "Owner Id",
+          "type": "string"
+        },
+        "tenant_id": {
+          "minLength": 1,
+          "title": "Tenant Id",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 0,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "owner_id",
+        "tenant_id",
+        "version"
+      ],
+      "title": "ResourceRef",
+      "type": "object"
+    },
+    "SubjectRef": {
+      "additionalProperties": false,
+      "properties": {
+        "user_id": {
+          "minLength": 1,
+          "title": "User Id",
+          "type": "string"
+        },
+        "agent_id": {
+          "minLength": 1,
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "roles": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Roles",
+          "type": "array"
+        },
+        "delegation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Delegation Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "user_id",
+        "agent_id",
+        "roles"
+      ],
+      "title": "SubjectRef",
+      "type": "object"
+    },
+    "ToolAction": {
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "minLength": 1,
+          "title": "Tool",
+          "type": "string"
+        },
+        "operation": {
+          "minLength": 1,
+          "title": "Operation",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "title": "Arguments",
+          "type": "object"
+        }
+      },
+      "required": [
+        "tool",
+        "operation"
+      ],
+      "title": "ToolAction",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "request_id": {
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "subject": {
+      "$ref": "#/$defs/SubjectRef"
+    },
+    "resource": {
+      "$ref": "#/$defs/ResourceRef"
+    },
+    "action": {
+      "$ref": "#/$defs/ToolAction"
+    },
+    "task_grant_id": {
+      "minLength": 1,
+      "title": "Task Grant Id",
+      "type": "string"
+    },
+    "session_id": {
+      "minLength": 1,
+      "title": "Session Id",
+      "type": "string"
+    },
+    "context_version": {
+      "minimum": 0,
+      "title": "Context Version",
+      "type": "integer"
+    },
+    "policy_version": {
+      "minLength": 1,
+      "title": "Policy Version",
+      "type": "string"
+    },
+    "exposed_source_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Exposed Source Ids",
+      "type": "array"
+    },
+    "provenance_scope": {
+      "const": "content_exposed_in_current_agent_context",
+      "title": "Provenance Scope",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "request_id",
+    "run_id",
+    "subject",
+    "resource",
+    "action",
+    "task_grant_id",
+    "session_id",
+    "context_version",
+    "policy_version",
+    "provenance_scope"
+  ],
+  "title": "AuthorizationRequest",
+  "type": "object"
+}
