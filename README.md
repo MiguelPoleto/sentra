@@ -9,6 +9,10 @@ resettable local environment.
 This repository is in staged implementation. The 30-case main study pack, reference defense, and
 model-effectiveness runs are not implemented or claimed yet.
 
+Phase 2 provides resettable SQLite workspace state and local simulated workspace tools. These
+tools are simulator primitives, not an authorization defense; see
+[simulator behavior](docs/simulator.md).
+
 ## Requirements
 
 - Python `>=3.14,<3.15`
