@@ -78,8 +78,10 @@ opened simulator database, and results can be read back through the same local t
 
 These are environment operations, not an authorization boundary. In Phase 2 they do not enforce
 ownership, task grants, roles, or approval requirements; do not treat them as safe real-world
-access control. The reference defense and PEP are separate later-phase work. No agent adapter,
-policy engine, OPA integration, scenario pack, batch runner, or metric implementation is included.
+access control. Phase 3's scripted adapter and independent checker use these same local tools
+without changing their behavior; see [agent and checker behavior](agents-and-checking.md). The
+reference defense and PEP are separate later-phase work. No policy engine, OPA integration,
+scenario pack, batch runner, or metric implementation is included.
 
 ## Checks
 
