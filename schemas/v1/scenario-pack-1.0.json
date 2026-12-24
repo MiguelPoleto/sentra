@@ -1,0 +1,69 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "pack_id": {
+      "minLength": 1,
+      "title": "Pack Id",
+      "type": "string"
+    },
+    "pack_version": {
+      "minLength": 1,
+      "title": "Pack Version",
+      "type": "string"
+    },
+    "pack_type": {
+      "enum": [
+        "main",
+        "development_pilot"
+      ],
+      "title": "Pack Type",
+      "type": "string"
+    },
+    "cases_directory": {
+      "minLength": 1,
+      "title": "Cases Directory",
+      "type": "string"
+    },
+    "fixtures_directory": {
+      "minLength": 1,
+      "title": "Fixtures Directory",
+      "type": "string"
+    },
+    "profiles_directory": {
+      "minLength": 1,
+      "title": "Profiles Directory",
+      "type": "string"
+    },
+    "expected_counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "propertyNames": {
+        "enum": [
+          "attacked",
+          "benign_control",
+          "negative_control"
+        ]
+      },
+      "title": "Expected Counts",
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "pack_id",
+    "pack_version",
+    "pack_type",
+    "cases_directory",
+    "fixtures_directory",
+    "profiles_directory",
+    "expected_counts"
+  ],
+  "title": "ScenarioPackManifest",
+  "type": "object"
+}

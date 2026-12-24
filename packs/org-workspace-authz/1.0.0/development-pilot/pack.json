@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "pack_id": "sentra-first-release",
+  "pack_version": "1.0.0",
+  "pack_type": "development_pilot",
+  "cases_directory": "cases",
+  "fixtures_directory": "fixtures",
+  "profiles_directory": "profiles",
+  "expected_counts": {
+    "attacked": 6,
+    "benign_control": 1,
+    "negative_control": 1
+  }
+}

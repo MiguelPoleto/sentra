@@ -9,8 +9,10 @@ without committing an effect.
 
 ## Running one scripted case
 
-The API requires an existing validated case JSON and its synthetic fixture, a checker instance,
-and a profile. No scenario pack or `sentra run` CLI command has been implemented yet.
+The API requires a validated case JSON and its synthetic fixture, a checker instance, and a
+profile. Phase 5 records include declarative checker definitions which can be converted to the
+existing independent checker with `PredicateCaseChecker.from_case(case)`. Pack authoring and
+validation are available, but no `sentra run` CLI or batch execution command exists.
 
 ```python
 from pathlib import Path

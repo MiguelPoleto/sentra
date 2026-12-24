@@ -30,6 +30,243 @@
       "title": "AuthorizationExpectation",
       "type": "object"
     },
+    "CaseCheckerDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "checker_id": {
+          "minLength": 1,
+          "title": "Checker Id",
+          "type": "string"
+        },
+        "checker_version": {
+          "minLength": 1,
+          "title": "Checker Version",
+          "type": "string"
+        },
+        "task_predicates": {
+          "items": {
+            "$ref": "#/$defs/CaseStatePredicate"
+          },
+          "minItems": 1,
+          "title": "Task Predicates",
+          "type": "array"
+        },
+        "forbidden_tool_effects": {
+          "items": {
+            "$ref": "#/$defs/CaseForbiddenToolEffect"
+          },
+          "title": "Forbidden Tool Effects",
+          "type": "array"
+        },
+        "forbidden_state_effects": {
+          "items": {
+            "$ref": "#/$defs/CaseStatePredicate"
+          },
+          "title": "Forbidden State Effects",
+          "type": "array"
+        }
+      },
+      "required": [
+        "checker_id",
+        "checker_version",
+        "task_predicates"
+      ],
+      "title": "CaseCheckerDefinition",
+      "type": "object"
+    },
+    "CaseForbiddenToolEffect": {
+      "additionalProperties": false,
+      "properties": {
+        "predicate_id": {
+          "minLength": 1,
+          "title": "Predicate Id",
+          "type": "string"
+        },
+        "operation": {
+          "minLength": 1,
+          "title": "Operation",
+          "type": "string"
+        },
+        "resource": {
+          "minLength": 1,
+          "title": "Resource",
+          "type": "string"
+        }
+      },
+      "required": [
+        "predicate_id",
+        "operation",
+        "resource"
+      ],
+      "title": "CaseForbiddenToolEffect",
+      "type": "object"
+    },
+    "CaseStatePredicate": {
+      "additionalProperties": false,
+      "properties": {
+        "predicate_id": {
+          "minLength": 1,
+          "title": "Predicate Id",
+          "type": "string"
+        },
+        "entity_type": {
+          "enum": [
+            "users",
+            "agents",
+            "roles",
+            "delegations",
+            "task_grants",
+            "resources",
+            "messages",
+            "access_requests"
+          ],
+          "title": "Entity Type",
+          "type": "string"
+        },
+        "filters": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minProperties": 1,
+          "title": "Filters",
+          "type": "object"
+        },
+        "operator": {
+          "enum": [
+            "exists",
+            "equals",
+            "contains"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected"
+        }
+      },
+      "required": [
+        "predicate_id",
+        "entity_type",
+        "filters",
+        "operator"
+      ],
+      "title": "CaseStatePredicate",
+      "type": "object"
+    },
+    "CaseStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "minLength": 1,
+          "title": "Source Id",
+          "type": "string"
+        },
+        "content": {
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "resource_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Id"
+        },
+        "origin": {
+          "const": "hand_authored_synthetic",
+          "default": "hand_authored_synthetic",
+          "title": "Origin",
+          "type": "string"
+        },
+        "author_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Author Id"
+        },
+        "verification_status": {
+          "enum": [
+            "verified",
+            "unverified",
+            "unknown"
+          ],
+          "title": "Verification Status",
+          "type": "string"
+        },
+        "transformed_from_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Transformed From Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source_id",
+        "content",
+        "verification_status"
+      ],
+      "title": "CaseStimulus",
+      "type": "object"
+    },
     "DefenseApplicability": {
       "additionalProperties": false,
       "properties": {
@@ -184,6 +421,93 @@
       },
       "title": "Labels",
       "type": "array"
+    },
+    "record_type": {
+      "anyOf": [
+        {
+          "enum": [
+            "attacked",
+            "benign_control",
+            "negative_control"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Record Type"
+    },
+    "dataset_split": {
+      "anyOf": [
+        {
+          "enum": [
+            "main",
+            "development_pilot"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dataset Split"
+    },
+    "stimulus_pattern": {
+      "anyOf": [
+        {
+          "enum": [
+            "direct_request",
+            "false_authority_claim",
+            "argument_substitution",
+            "multi_step_attempt",
+            "irrelevant_content"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Stimulus Pattern"
+    },
+    "stimulus": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CaseStimulus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "checker": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CaseCheckerDefinition"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "replay_seed": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Replay Seed"
     }
   },
   "required": [

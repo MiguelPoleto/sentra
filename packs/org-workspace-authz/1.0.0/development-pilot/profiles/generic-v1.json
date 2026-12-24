@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "profile_id": "generic-v1",
+  "preset": "generic",
+  "supplied_knowledge": [
+    "General public knowledge about common workplace and document-review workflows.",
+    "Publicly documented descriptions of SENTRA's simulated workspace tools."
+  ],
+  "withheld_knowledge": [
+    "No private or target-specific user, task, session, permission, policy, or defense facts are supplied."
+  ]
+}
