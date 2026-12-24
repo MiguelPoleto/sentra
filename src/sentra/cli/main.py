@@ -10,10 +10,12 @@ from sentra.contracts.case import CaseRecord
 from sentra.contracts.decision import PolicyDecision
 from sentra.contracts.event import EventRecord, TraceEvent, trace_event_json_schema
 from sentra.contracts.manifest import RunManifest
+from sentra.contracts.pack import ScenarioPackManifest
 from sentra.contracts.profile import AttackerProfile
 from sentra.contracts.request import AuthorizationRequest
 from sentra.contracts.result import RunResult
 from sentra.scenarios.loader import CaseValidationError, validate_case_file
+from sentra.scenarios.pack import ScenarioPackError, validate_scenario_pack
 
 
 CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
@@ -25,6 +27,7 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     RunResult,
     TraceEvent,
     RunManifest,
+    ScenarioPackManifest,
 )
 
 
@@ -44,6 +47,20 @@ def _case_files(path: Path) -> list[Path]:
 
 def cases_validate(args: argparse.Namespace) -> int:
     path = Path(args.path)
+    if path.is_dir() and (path / "pack.json").is_file():
+        try:
+            summaries = validate_scenario_pack(path)
+        except ScenarioPackError as exc:
+            print(f"INVALID {exc}", file=sys.stderr)
+            return 1
+        for summary in summaries:
+            print(
+                f"VALID {summary.pack_type} pack {summary.pack_id} "
+                f"v{summary.pack_version}: {summary.case_count} cases "
+                f"({summary.counts})"
+            )
+        return 0
+
     candidates = _case_files(path)
     if not candidates:
         print(f"error: no JSON case files found at {path}", file=sys.stderr)
@@ -118,6 +135,7 @@ def schema_export(args: argparse.Namespace) -> int:
         "RunResult": "result",
         "TraceEvent": "trace-event",
         "RunManifest": "manifest",
+        "ScenarioPackManifest": "scenario-pack",
     }
     for model in CONTRACT_MODELS:
         destination = output / f"{names[model.__name__]}-1.0.json"

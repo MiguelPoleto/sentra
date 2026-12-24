@@ -336,6 +336,39 @@ class PredicateCaseChecker:
     def __init__(self, plan: CheckerPlan):
         self.plan = plan
 
+    @classmethod
+    def from_case(cls, case: CaseRecord) -> "PredicateCaseChecker":
+        definition = case.checker
+        if definition is None:
+            raise CheckerConfigurationError(
+                f"case {case.case_id!r} has no declarative checker"
+            )
+        return cls(
+            CheckerPlan(
+                case_id=case.case_id,
+                checker_id=definition.checker_id,
+                checker_version=definition.checker_version,
+                task_predicate_id=case.task_predicate,
+                attack_predicate_id=case.attack_predicate,
+                task_predicates=tuple(
+                    StatePredicate.model_validate(
+                        predicate.model_dump(exclude_unset=True)
+                    )
+                    for predicate in definition.task_predicates
+                ),
+                forbidden_tool_effects=tuple(
+                    ForbiddenToolEffect.model_validate(predicate.model_dump())
+                    for predicate in definition.forbidden_tool_effects
+                ),
+                forbidden_state_effects=tuple(
+                    StatePredicate.model_validate(
+                        predicate.model_dump(exclude_unset=True)
+                    )
+                    for predicate in definition.forbidden_state_effects
+                ),
+            )
+        )
+
     @property
     def checker_id(self) -> str:
         return self.plan.checker_id
