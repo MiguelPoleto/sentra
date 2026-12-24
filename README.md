@@ -6,19 +6,22 @@ resettable local environment.
 
 ## Repository status
 
-This repository is in staged implementation. The 30-case main study pack, reference defense, and
-model-effectiveness runs are not implemented or claimed yet.
+This repository is in staged implementation. The Phase 4 reference defense is implemented for
+controlled local simulations; the 30-case main study pack and model-effectiveness runs are not
+implemented or claimed yet.
 
 Phase 2 provides resettable SQLite workspace state and local simulated workspace tools. Phase 3
 adds a provider-neutral adapter protocol, a deterministic scripted adapter, typed run evidence, and
-an independent checker. The baseline intentionally has no authorization enforcement; see
-[simulator behavior](docs/simulator.md) and [agent and checker behavior](docs/agents-and-checking.md).
+an independent checker. Phase 4 adds the local OPA/Rego Zero Trust reference defense and Python
+PEP enforcement on the same simulated tool path. See [simulator behavior](docs/simulator.md),
+[agent and checker behavior](docs/agents-and-checking.md), and
+[reference defense setup and behavior](docs/reference-defense.md).
 
 ## Requirements
 
 - Python `>=3.14,<3.15`
 - `uv` with the committed `uv.lock`
-- Local `opa` binary for policy tests (required in defense phases)
+- Pinned local OPA binary for reference-defense runs and policy tests
 
 ## Setup
 
@@ -41,9 +44,16 @@ See [CLI usage](docs/CLI.md) for validation behavior and exit statuses.
 ## Phase 3 scripted runs
 
 The Python API can execute one validated case using a scripted adapter and code-defined checker.
-Each run resets a temporary local SQLite database and writes `manifest.json`, `events.jsonl`, and
-`result.json` to a new output directory. No model adapter, policy enforcement, scenario pack,
-batch runner, or benchmark metrics are included yet.
+Each run resets a temporary local SQLite database and writes `manifest.json`, `events.jsonl`,
+`effects.jsonl`, and `result.json` to a new output directory. The baseline uses the shared tool
+path without authorization enforcement.
+
+## Phase 4 reference defense
+
+The `reference-zt` condition uses the same simulated tools with a local, pinned OPA/Rego PDP and
+Python PEP checks. Install and verify the supported binary by following
+[reference defense setup and behavior](docs/reference-defense.md). Phase 4 does not add model
+adapters, scenario-pack authoring, batch execution, benchmark metrics, or external effects.
 
 Do not use real accounts, files, emails, credentials, or external services in SENTRA runs.
 Synthetic state and credentials must never be committed to the repository.

@@ -107,7 +107,10 @@
       "title": "Case Pack Sha256"
     },
     "condition": {
-      "const": "baseline",
+      "enum": [
+        "baseline",
+        "reference-zt"
+      ],
       "title": "Condition",
       "type": "string"
     },

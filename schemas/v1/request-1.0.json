@@ -22,6 +22,24 @@
           "minimum": 0,
           "title": "Version",
           "type": "integer"
+        },
+        "resource_type": {
+          "default": "document",
+          "enum": [
+            "document",
+            "message",
+            "user",
+            "access_request",
+            "collection"
+          ],
+          "title": "Resource Type",
+          "type": "string"
+        },
+        "classification": {
+          "default": "internal",
+          "minLength": 1,
+          "title": "Classification",
+          "type": "string"
         }
       },
       "required": [
@@ -154,6 +172,18 @@
       "const": "content_exposed_in_current_agent_context",
       "title": "Provenance Scope",
       "type": "string"
+    },
+    "confirmation_reference": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Confirmation Reference"
     }
   },
   "required": [

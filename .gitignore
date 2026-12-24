@@ -36,6 +36,9 @@ dist/
 # Generated run artifacts
 runs/
 
+# Locally provisioned, checksum-verified OPA executable
+.tools/opa/
+
 # OS and editor local files
 .DS_Store
 *.swp

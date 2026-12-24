@@ -64,6 +64,13 @@
       ],
       "default": null,
       "title": "Required Confirmation Reference"
+    },
+    "allowed_resource_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Allowed Resource Ids",
+      "type": "array"
     }
   },
   "required": [

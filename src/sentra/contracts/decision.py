@@ -15,3 +15,4 @@ class PolicyDecision(BaseModel):
     request_fingerprint: str = Field(min_length=1)
     obligations: list[str] = Field(default_factory=list)
     required_confirmation_reference: str | None = None
+    allowed_resource_ids: list[str] = Field(default_factory=list)

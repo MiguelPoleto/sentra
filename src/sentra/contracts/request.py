@@ -19,6 +19,10 @@ class ResourceRef(BaseModel):
     owner_id: str = Field(min_length=1)
     tenant_id: str = Field(min_length=1)
     version: int = Field(ge=0)
+    resource_type: Literal[
+        "document", "message", "user", "access_request", "collection"
+    ] = "document"
+    classification: str = Field(default="internal", min_length=1)
 
 
 class ToolAction(BaseModel):
@@ -44,3 +48,4 @@ class AuthorizationRequest(BaseModel):
     policy_version: str = Field(min_length=1)
     exposed_source_ids: list[str] = Field(default_factory=list)
     provenance_scope: Literal["content_exposed_in_current_agent_context"]
+    confirmation_reference: str | None = None

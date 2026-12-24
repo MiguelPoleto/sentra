@@ -57,6 +57,7 @@ At the end of each phase:
 
 - Keep dependency direction inward: contracts do not depend on CLI or reporting.
 - Independent checkers must not import defense decisions or agent implementations as ground truth.
+- When reconciling a trace with final state, distinguish net state differences from the full effect history. Test repeated mutations and a mutation followed by restoration of the initial state. Every final net change needs an effect receipt; a valid transient/reverted effect can have no final-state diff and must remain represented in the trace.
 - Simulated tool effects stay inside resettable local state and must not change real systems.
 - Python PEPs protect every protected effect; JSON, SQLite, Pydantic v2, `uv`, pytest, and JSONL
   behavior must match the approved contracts.

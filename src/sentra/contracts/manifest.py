@@ -19,7 +19,7 @@ class RunManifest(BaseModel):
     case_pack_sha256: str | None = Field(
         default=None, pattern=r"^sha256:[0-9a-f]{64}$"
     )
-    condition: Literal["baseline"]
+    condition: Literal["baseline", "reference-zt"]
     profile_snapshot: AttackerProfile
     seed: int = Field(ge=0)
     adapter_id: str = Field(min_length=1)

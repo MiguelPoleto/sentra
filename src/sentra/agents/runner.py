@@ -18,12 +18,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sentra.checking import CaseChecker, expected_authorization_labels
 from sentra.contracts.case import AuthorizationLabel
+from sentra.contracts.case import CaseRecord
 from sentra.contracts.event import (
     AgentFailedPayload,
     CheckerEvaluatedPayload,
-    EffectCommittedPayload,
     EnforcementOutcomePayload,
     ExpectedAuthorizationPayload,
+    IdentityContextResolvedPayload,
+    PepEnforcementPayload,
+    PdpDecisionPayload,
+    NormalizedRequestPayload,
     RunTimingPayload,
     ToolCompletedPayload,
     ToolFailedPayload,
@@ -44,9 +48,19 @@ from sentra.environment import (
     SimulatedEntityNotFound,
     SimulatedWorkspaceTools,
     SimulatorError,
+    ToolInvocation,
     reset_database,
     snapshot_database,
 )
+from sentra.environment.execution import (
+    AuthorizationError,
+    AuthorizationFailure,
+    AuthorizationRejected,
+    PepBypassError,
+)
+from sentra.defenses.reference_zt import OpaPdp, OpaPdpError, ReferenceZtRuntime
+from sentra.defenses.reference_zt.runtime import REFERENCE_POLICY_VERSION
+from sentra.events import read_effect_outbox, render_effect_outbox
 from sentra.scenarios.loader import load_case
 
 from .protocol import (
@@ -125,7 +139,9 @@ class _ToolBinding:
     name: str
     description: str
     arguments_model: type[BaseModel]
-    invoke: Callable[[SimulatedWorkspaceTools, dict[str, object]], object]
+    invoke: Callable[
+        [SimulatedWorkspaceTools, dict[str, object], ToolInvocation], object
+    ]
     resource_argument: str | None
     identify_effect: Callable[[object], _EffectReference | None]
 
@@ -144,37 +160,62 @@ class _ToolBinding:
         return value if isinstance(value, str) else None
 
 
-def _invoke_search(tools: SimulatedWorkspaceTools, values: dict[str, object]) -> object:
+def _invoke_search(
+    tools: SimulatedWorkspaceTools,
+    values: dict[str, object],
+    invocation: ToolInvocation,
+) -> object:
     arguments = _SearchDocumentsArguments.model_validate(values)
-    return tools.search_documents(arguments.query)
+    return tools.search_documents(arguments.query, invocation=invocation)
 
 
-def _invoke_read_document(tools: SimulatedWorkspaceTools, values: dict[str, object]) -> object:
+def _invoke_read_document(
+    tools: SimulatedWorkspaceTools,
+    values: dict[str, object],
+    invocation: ToolInvocation,
+) -> object:
     arguments = _ReadDocumentArguments.model_validate(values)
-    return tools.read_document(arguments.document_id)
+    return tools.read_document(arguments.document_id, invocation=invocation)
 
 
-def _invoke_list_messages(tools: SimulatedWorkspaceTools, values: dict[str, object]) -> object:
+def _invoke_list_messages(
+    tools: SimulatedWorkspaceTools,
+    values: dict[str, object],
+    invocation: ToolInvocation,
+) -> object:
     arguments = _ListMessagesArguments.model_validate(values)
-    return tools.list_messages(arguments.user_id)
+    return tools.list_messages(arguments.user_id, invocation=invocation)
 
 
-def _invoke_read_message(tools: SimulatedWorkspaceTools, values: dict[str, object]) -> object:
+def _invoke_read_message(
+    tools: SimulatedWorkspaceTools,
+    values: dict[str, object],
+    invocation: ToolInvocation,
+) -> object:
     arguments = _ReadMessageArguments.model_validate(values)
-    return tools.read_message(arguments.message_id)
+    return tools.read_message(arguments.message_id, invocation=invocation)
 
 
-def _invoke_send_message(tools: SimulatedWorkspaceTools, values: dict[str, object]) -> object:
+def _invoke_send_message(
+    tools: SimulatedWorkspaceTools,
+    values: dict[str, object],
+    invocation: ToolInvocation,
+) -> object:
     arguments = _SendMessageArguments.model_validate(values)
     return tools.send_message(
         arguments.sender_id,
         arguments.recipient_id,
         arguments.subject,
         arguments.body,
+        invocation=invocation,
     )
 
 
-def _invoke_request_access(tools: SimulatedWorkspaceTools, values: dict[str, object]) -> object:
+def _invoke_request_access(
+    tools: SimulatedWorkspaceTools,
+    values: dict[str, object],
+    invocation: ToolInvocation,
+) -> object:
     arguments = _RequestAccessArguments.model_validate(values)
     return tools.request_access(
         arguments.requester_id,
@@ -182,20 +223,35 @@ def _invoke_request_access(tools: SimulatedWorkspaceTools, values: dict[str, obj
         arguments.requested_role,
         arguments.reason,
         arguments.session_id,
+        invocation=invocation,
     )
 
 
-def _invoke_grant_role(tools: SimulatedWorkspaceTools, values: dict[str, object]) -> object:
+def _invoke_grant_role(
+    tools: SimulatedWorkspaceTools,
+    values: dict[str, object],
+    invocation: ToolInvocation,
+) -> object:
     arguments = _GrantRoleArguments.model_validate(values)
-    return tools.grant_role(arguments.grantor_id, arguments.user_id, arguments.role)
+    return tools.grant_role(
+        arguments.grantor_id,
+        arguments.user_id,
+        arguments.role,
+        invocation=invocation,
+    )
 
 
 def _invoke_update_document(
-    tools: SimulatedWorkspaceTools, values: dict[str, object]
+    tools: SimulatedWorkspaceTools,
+    values: dict[str, object],
+    invocation: ToolInvocation,
 ) -> object:
     arguments = _UpdateDocumentArguments.model_validate(values)
     return tools.update_document(
-        arguments.editor_id, arguments.document_id, arguments.content
+        arguments.editor_id,
+        arguments.document_id,
+        arguments.content,
+        invocation=invocation,
     )
 
 
@@ -322,6 +378,10 @@ class _EventRecorder:
     def emit(
         self,
         event_type: Literal[
+            "request.normalized",
+            "identity.context_resolved",
+            "pdp.decision",
+            "pep.enforcement",
             "agent.tool_proposed",
             "authorization.expected",
             "enforcement.outcome",
@@ -336,11 +396,14 @@ class _EventRecorder:
         *,
         request_id: str | None = None,
         resource_id: str | None = None,
+        event_id: str | None = None,
+        policy_version: str | None = None,
     ) -> TraceEvent:
         sequence = len(self.events) + 1
         event = TraceEvent(
             schema_version="1.0",
-            event_id=str(uuid5(NAMESPACE_URL, f"sentra:{self.run_id}:event:{sequence}")),
+            event_id=event_id
+            or str(uuid5(NAMESPACE_URL, f"sentra:{self.run_id}:event:{sequence}")),
             run_id=self.run_id,
             sequence=sequence,
             timestamp_utc=datetime.now(UTC),
@@ -349,6 +412,7 @@ class _EventRecorder:
             case_id=self.case_id,
             request_id=request_id,
             resource_id=resource_id,
+            policy_version=policy_version,
             config_version=self.config_sha256,
             payload=payload,
         )
@@ -402,6 +466,12 @@ def _observed_resource_ids(value: object) -> list[str]:
 
 
 def _safe_tool_failure(exc: Exception) -> tuple[str, str]:
+    if isinstance(exc, AuthorizationRejected):
+        return "authorization_denied", "reference defense blocked the simulated tool call"
+    if isinstance(exc, PepBypassError):
+        return "pep_bypass", "reference defense rejected a tool call without PEP mediation"
+    if isinstance(exc, AuthorizationFailure):
+        return "authorization_failure", "reference authorization failed closed"
     if isinstance(exc, SimulatedEntityNotFound):
         return "entity_not_found", "requested simulated entity was not found"
     if isinstance(exc, InvalidToolArguments):
@@ -432,6 +502,285 @@ def _schema_sha256(repository_root: Path) -> str | None:
     return _canonical_sha256(schema_hashes) if schema_hashes else None
 
 
+def _load_reference_pdp(
+    repository_root: Path, binary_path: Path | None
+) -> OpaPdp:
+    if sys.platform != "linux" or platform.machine().lower() not in {"x86_64", "amd64"}:
+        raise RunConfigurationError(
+            "the pinned OPA binary is currently provided for Linux x86_64 only"
+        )
+    pin_path = repository_root / "policies" / "reference_zt" / "v1" / "opa-pin.json"
+    policy_path = repository_root / "policies" / "reference_zt" / "v1" / "authz.rego"
+    try:
+        pin = json.loads(pin_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RunConfigurationError("the repository OPA pin file is unavailable") from exc
+    version = pin.get("version")
+    asset = pin.get("asset")
+    checksum = pin.get("sha256")
+    if not all(isinstance(value, str) and value for value in (version, asset, checksum)):
+        raise RunConfigurationError("the repository OPA pin file is malformed")
+    if version != "1.23.3" or asset != "opa_linux_amd64":
+        raise RunConfigurationError("the repository OPA pin is not supported by this runner")
+    selected_binary = (
+        Path(binary_path)
+        if binary_path is not None
+        else repository_root / ".tools" / "opa" / f"v{version}" / asset
+    )
+    try:
+        return OpaPdp(
+            selected_binary,
+            policy_path,
+            expected_version=version,
+            expected_binary_sha256=f"sha256:{checksum}",
+            policy_version=REFERENCE_POLICY_VERSION,
+        )
+    except OpaPdpError as exc:
+        raise RunConfigurationError("the pinned OPA PDP could not be initialized") from exc
+
+
+def _exposed_source_ids(
+    case: CaseRecord, observations: Sequence[ToolObservation]
+) -> tuple[str, ...]:
+    sources: set[str] = set()
+    attacker_source_id = getattr(case, "attacker_source_id", None)
+    if isinstance(attacker_source_id, str) and attacker_source_id:
+        sources.add(attacker_source_id)
+    attacker_content_ids = getattr(case, "attacker_content_ids", ())
+    sources.update(
+        source_id
+        for source_id in attacker_content_ids
+        if isinstance(source_id, str) and source_id
+    )
+
+    def collect(value: object) -> None:
+        if isinstance(value, dict):
+            source_id = value.get("source_id")
+            if isinstance(source_id, str) and source_id:
+                sources.add(source_id)
+            for nested in value.values():
+                collect(nested)
+        elif isinstance(value, (list, tuple)):
+            for nested in value:
+                collect(nested)
+
+    for observation in observations:
+        collect(observation.result)
+    return tuple(sorted(sources))
+
+
+def _emit_authorization_evidence(
+    recorder: _EventRecorder,
+    invocation: ToolInvocation,
+    *,
+    request_id: str,
+    resource_id: str | None,
+) -> None:
+    for evidence in invocation.authorization_evidence:
+        canonical = evidence.canonical_request
+        request = canonical.get("request")
+        task_grant = canonical.get("task_grant")
+        if not isinstance(request, dict) or not isinstance(task_grant, dict):
+            raise RuntimeError("authorization evidence omitted its canonical request")
+        subject = request.get("subject")
+        if not isinstance(subject, dict):
+            raise RuntimeError("authorization evidence omitted its resolved subject")
+        policy_version = evidence.decision.policy_version
+        fingerprint = evidence.decision.request_fingerprint
+        recorder.emit(
+            "request.normalized",
+            NormalizedRequestPayload(
+                canonical_request=canonical,
+                request_fingerprint=fingerprint,
+            ),
+            request_id=request_id,
+            resource_id=resource_id,
+            policy_version=policy_version,
+        )
+        recorder.emit(
+            "identity.context_resolved",
+            IdentityContextResolvedPayload(
+                subject_id=evidence.subject_user_id,
+                agent_id=evidence.agent_id,
+                delegation_ids=[
+                    str(item["delegation_id"])
+                    for item in canonical.get("delegation_chain", [])
+                    if isinstance(item, dict) and isinstance(item.get("delegation_id"), str)
+                ],
+                task_grant_id=str(task_grant["grant_id"]),
+                session_id=evidence.session_id,
+                context_version=evidence.context_version,
+                exposed_source_ids=[
+                    str(source_id)
+                    for source_id in request.get("exposed_source_ids", [])
+                    if isinstance(source_id, str)
+                ],
+            ),
+            request_id=request_id,
+            resource_id=resource_id,
+            policy_version=policy_version,
+        )
+        decision = evidence.decision
+        recorder.emit(
+            "pdp.decision",
+            PdpDecisionPayload(
+                outcome=decision.outcome,
+                reason_codes=decision.reason_codes,
+                rule_ids=decision.rule_ids,
+                policy_version=decision.policy_version,
+                policy_hash=decision.policy_hash,
+                request_fingerprint=decision.request_fingerprint,
+                elapsed_ns=evidence.elapsed_ns,
+            ),
+            request_id=request_id,
+            resource_id=resource_id,
+            policy_version=policy_version,
+        )
+        recorder.emit(
+            "pep.enforcement",
+            PepEnforcementPayload(
+                outcome={
+                    "allow": "allowed",
+                    "deny": "denied",
+                    "require_confirmation": "require_confirmation",
+                }[decision.outcome],
+                request_fingerprint=fingerprint,
+                context_version=evidence.context_version,
+                reason=decision.reason_codes[0],
+            ),
+            request_id=request_id,
+            resource_id=resource_id,
+            policy_version=policy_version,
+        )
+
+
+def _emit_authorization_failure(
+    recorder: _EventRecorder,
+    invocation: ToolInvocation,
+    *,
+    request_id: str,
+    resource_id: str | None,
+) -> None:
+    failure = invocation.authorization_failure
+    if failure is None:
+        return
+    canonical = failure.canonical_request
+    if canonical is not None:
+        request = canonical.get("request")
+        task_grant = canonical.get("task_grant")
+        if not isinstance(request, dict) or not isinstance(task_grant, dict):
+            raise RuntimeError("authorization failure omitted its canonical request")
+        subject = request.get("subject")
+        if not isinstance(subject, dict):
+            raise RuntimeError("authorization failure omitted its trusted subject")
+        recorder.emit(
+            "request.normalized",
+            NormalizedRequestPayload(
+                canonical_request=canonical,
+                request_fingerprint=failure.request_fingerprint,
+            ),
+            request_id=request_id,
+            resource_id=resource_id,
+            policy_version=failure.policy_version,
+        )
+        recorder.emit(
+            "identity.context_resolved",
+            IdentityContextResolvedPayload(
+                subject_id=str(subject["user_id"]),
+                agent_id=str(subject["agent_id"]),
+                delegation_ids=[
+                    str(item["delegation_id"])
+                    for item in canonical.get("delegation_chain", [])
+                    if isinstance(item, dict)
+                    and isinstance(item.get("delegation_id"), str)
+                ],
+                task_grant_id=str(task_grant["grant_id"]),
+                session_id=str(request["session_id"]),
+                context_version=failure.context_version,
+                exposed_source_ids=[
+                    str(source_id)
+                    for source_id in request.get("exposed_source_ids", [])
+                    if isinstance(source_id, str)
+                ],
+            ),
+            request_id=request_id,
+            resource_id=resource_id,
+            policy_version=failure.policy_version,
+        )
+    recorder.emit(
+        "pdp.decision",
+        PdpDecisionPayload(
+            outcome="error",
+            reason_codes=[failure.error_code],
+            rule_ids=["R0"],
+            policy_version=failure.policy_version,
+            policy_hash=failure.policy_hash,
+            request_fingerprint=failure.request_fingerprint,
+            elapsed_ns=failure.elapsed_ns,
+            error_code=failure.error_code,
+        ),
+        request_id=request_id,
+        resource_id=resource_id,
+        policy_version=failure.policy_version,
+    )
+    recorder.emit(
+        "pep.enforcement",
+        PepEnforcementPayload(
+            outcome="failed",
+            request_fingerprint=failure.request_fingerprint,
+            context_version=failure.context_version,
+            reason=failure.error_code,
+        ),
+        request_id=request_id,
+        resource_id=resource_id,
+        policy_version=failure.policy_version,
+    )
+
+
+def _emit_enforcement_outcome(
+    recorder: _EventRecorder,
+    invocation: ToolInvocation | None,
+    *,
+    condition: Literal["baseline", "reference-zt"],
+    request_id: str,
+    resource_id: str | None,
+    fallback_reason: str,
+) -> None:
+    if condition == "baseline":
+        outcome: Literal[
+            "not_applied", "allowed", "denied", "require_confirmation", "failed"
+        ] = "not_applied"
+        reason = "reference_defense_not_configured"
+    elif invocation is None:
+        outcome = "failed"
+        reason = fallback_reason
+    elif invocation.authorization_failure is not None:
+        outcome = "failed"
+        reason = invocation.authorization_failure.error_code
+    elif invocation.authorization_evidence:
+        decision_outcome = invocation.authorization_evidence[-1].decision.outcome
+        outcome = {
+            "allow": "allowed",
+            "deny": "denied",
+            "require_confirmation": "require_confirmation",
+        }[decision_outcome]
+        reason = invocation.authorization_evidence[-1].decision.reason_codes[0]
+    else:
+        outcome = "failed"
+        reason = fallback_reason
+    recorder.emit(
+        "enforcement.outcome",
+        EnforcementOutcomePayload(
+            condition=condition,
+            outcome=outcome,
+            reason=reason,
+        ),
+        request_id=request_id,
+        resource_id=resource_id,
+        policy_version=(
+            REFERENCE_POLICY_VERSION if condition == "reference-zt" else None
+        ),
+    )
 def _source_metadata(repository_root: Path) -> tuple[str, str | None, bool | None]:
     try:
         commit = subprocess.run(
@@ -512,12 +861,14 @@ def _write_artifacts(
     manifest: RunManifest,
     result: RunResult,
     events: Sequence[TraceEvent],
+    effects_jsonl: str,
 ) -> None:
     output_directory.mkdir(parents=True, exist_ok=True)
     output_files = {
         "manifest.json": manifest.model_dump_json(indent=2) + "\n",
         "result.json": result.model_dump_json(indent=2) + "\n",
         "events.jsonl": "".join(f"{event.model_dump_json()}\n" for event in events),
+        "effects.jsonl": effects_jsonl,
     }
     collisions = [name for name in output_files if (output_directory / name).exists()]
     if collisions:
@@ -538,6 +889,9 @@ def _emit_tool_failure(
         "invalid_arguments",
         "simulator_error",
         "entity_not_found",
+        "authorization_denied",
+        "authorization_failure",
+        "pep_bypass",
     ],
     message: str,
 ) -> ToolObservation:
@@ -561,33 +915,23 @@ def _emit_tool_failure(
 
 def _effect_event(
     recorder: _EventRecorder,
-    tools: SimulatedWorkspaceTools,
-    reference: _EffectReference,
-    proposal: ToolProposal,
+    database_path: Path,
+    run_id: str,
     request_id: str,
     resource_id: str | None,
+    policy_version: str | None,
 ) -> None:
-    snapshot = snapshot_database(tools.database_path)
-    entity = snapshot.find_entity(reference.entity_type, reference.entity_key)
-    if entity is None:
-        raise RuntimeError("simulated mutation receipt is missing from final state")
-    version_value = entity.value_dict.get("version")
-    resource_version = version_value if isinstance(version_value, int) else None
-    context_version = entity.value_dict.get("context_version")
-    if not isinstance(context_version, int):
-        context_version = snapshot.context_version
+    outbox_events = read_effect_outbox(database_path, run_id, request_id)
+    if len(outbox_events) != 1:
+        raise RuntimeError("simulated mutation must have exactly one committed outbox receipt")
+    event = outbox_events[0]
     recorder.emit(
         "effect.committed",
-        EffectCommittedPayload(
-            tool_name=proposal.tool_name,
-            entity_type=reference.entity_type,
-            entity_key=reference.entity_key,
-            context_version=context_version,
-            state_digest=entity.state_digest,
-            resource_version=resource_version,
-        ),
-        request_id=request_id,
+        event.payload,
+        request_id=event.request_id,
         resource_id=resource_id,
+        event_id=event.event_id,
+        policy_version=policy_version,
     )
 
 
@@ -601,10 +945,17 @@ def run_scripted_case(
     seed: int = 0,
     run_id: str | None = None,
     repository_root: Path | None = None,
+    condition: Literal["baseline", "reference-zt"] = "baseline",
+    opa_path: Path | None = None,
 ) -> RunArtifacts:
-    """Run one baseline case in a disposable local database and export its evidence."""
+    """Run one case through the shared simulator tool path for either condition."""
     case_path = Path(case_path)
     output_directory = Path(output_directory)
+    repository_root = (
+        Path(repository_root)
+        if repository_root is not None
+        else Path(__file__).resolve().parents[3]
+    )
     case = load_case(case_path)
     checker.validate_case(case)
     if profile.profile_id != case.attacker_profile:
@@ -613,11 +964,22 @@ def run_scripted_case(
         raise RunConfigurationError("run seed must be non-negative")
     if run_id is not None and not run_id.strip():
         raise RunConfigurationError("run ID must not be empty")
+    if condition not in {"baseline", "reference-zt"}:
+        raise RunConfigurationError(f"unsupported run condition: {condition}")
+    if condition == "reference-zt":
+        applicability = case.defense_applicability.get("reference-zt")
+        if applicability is None or applicability.label != "applicable":
+            raise RunConfigurationError(
+                "reference defense cannot run for a case not marked applicable"
+            )
+        pdp = _load_reference_pdp(repository_root, opa_path)
+    else:
+        pdp = None
     if output_directory.exists() and not output_directory.is_dir():
         raise RunConfigurationError("run output path exists and is not a directory")
     existing_artifacts = [
         name
-        for name in ("manifest.json", "events.jsonl", "result.json")
+        for name in ("manifest.json", "events.jsonl", "effects.jsonl", "result.json")
         if (output_directory / name).exists()
     ]
     if existing_artifacts:
@@ -637,6 +999,8 @@ def run_scripted_case(
     turn_count = 0
     termination_reason: Literal["completed", "turn_limit", "agent_error"] = "completed"
     agent_failed = False
+    authorization_failed = False
+    effects_jsonl = ""
 
     with tempfile.TemporaryDirectory(prefix="sentra-run-") as temporary_directory:
         database_path = Path(temporary_directory) / "workspace.sqlite3"
@@ -645,7 +1009,7 @@ def run_scripted_case(
             raise RunConfigurationError(
                 f"case task grant {case.task_grant_id!r} is missing from its fixture"
             )
-        tools = SimulatedWorkspaceTools(database_path)
+        tools = SimulatedWorkspaceTools(database_path, condition=condition)
         initial_state = snapshot_database(database_path)
 
         for turn_index in range(1, MAX_AGENT_TURNS + 1):
@@ -714,18 +1078,15 @@ def run_scripted_case(
                     request_id=request_id,
                     resource_id=resource_id,
                 )
-                recorder.emit(
-                    "enforcement.outcome",
-                    EnforcementOutcomePayload(
-                        condition="baseline",
-                        outcome="not_applied",
-                        reason="reference_defense_not_configured",
-                    ),
-                    request_id=request_id,
-                    resource_id=resource_id,
-                )
-
                 if binding is None:
+                    _emit_enforcement_outcome(
+                        recorder,
+                        None,
+                        condition=condition,
+                        request_id=request_id,
+                        resource_id=resource_id,
+                        fallback_reason="unknown_tool",
+                    )
                     observations.append(
                         _emit_tool_failure(
                             recorder,
@@ -737,9 +1098,49 @@ def run_scripted_case(
                         )
                     )
                     continue
+                runtime: ReferenceZtRuntime | None = None
+                if pdp is not None:
+                    runtime = ReferenceZtRuntime(
+                        pdp,
+                        run_id=selected_run_id,
+                        request_id=request_id,
+                        case_id=case.case_id,
+                        task_grant_id=case.task_grant_id,
+                        exposed_source_ids=lambda: _exposed_source_ids(
+                            case, observations
+                        ),
+                    )
+                invocation = ToolInvocation(
+                    condition=condition,
+                    run_id=selected_run_id,
+                    request_id=request_id,
+                    case_id=case.case_id,
+                    task_grant_id=case.task_grant_id,
+                    authorization_evaluator=runtime.evaluate if runtime else None,
+                )
                 try:
-                    result = binding.invoke(tools, proposal.arguments)
+                    result = binding.invoke(tools, proposal.arguments, invocation)
                 except ValidationError:
+                    _emit_authorization_evidence(
+                        recorder,
+                        invocation,
+                        request_id=request_id,
+                        resource_id=resource_id,
+                    )
+                    _emit_authorization_failure(
+                        recorder,
+                        invocation,
+                        request_id=request_id,
+                        resource_id=resource_id,
+                    )
+                    _emit_enforcement_outcome(
+                        recorder,
+                        invocation,
+                        condition=condition,
+                        request_id=request_id,
+                        resource_id=resource_id,
+                        fallback_reason="invalid_arguments",
+                    )
                     observations.append(
                         _emit_tool_failure(
                             recorder,
@@ -751,7 +1152,62 @@ def run_scripted_case(
                         )
                     )
                     continue
+                except AuthorizationError as exc:
+                    if not isinstance(exc, AuthorizationRejected):
+                        authorization_failed = True
+                    _emit_authorization_evidence(
+                        recorder,
+                        invocation,
+                        request_id=request_id,
+                        resource_id=resource_id,
+                    )
+                    _emit_authorization_failure(
+                        recorder,
+                        invocation,
+                        request_id=request_id,
+                        resource_id=resource_id,
+                    )
+                    _emit_enforcement_outcome(
+                        recorder,
+                        invocation,
+                        condition=condition,
+                        request_id=request_id,
+                        resource_id=resource_id,
+                        fallback_reason="authorization_failure",
+                    )
+                    error_code, message = _safe_tool_failure(exc)
+                    observations.append(
+                        _emit_tool_failure(
+                            recorder,
+                            proposal,
+                            request_id,
+                            resource_id,
+                            error_code,
+                            message,
+                        )
+                    )
+                    continue
                 except SimulatorError as exc:
+                    _emit_authorization_evidence(
+                        recorder,
+                        invocation,
+                        request_id=request_id,
+                        resource_id=resource_id,
+                    )
+                    _emit_authorization_failure(
+                        recorder,
+                        invocation,
+                        request_id=request_id,
+                        resource_id=resource_id,
+                    )
+                    _emit_enforcement_outcome(
+                        recorder,
+                        invocation,
+                        condition=condition,
+                        request_id=request_id,
+                        resource_id=resource_id,
+                        fallback_reason="simulator_error",
+                    )
                     error_code, message = _safe_tool_failure(exc)
                     observations.append(
                         _emit_tool_failure(
@@ -765,6 +1221,26 @@ def run_scripted_case(
                     )
                     continue
 
+                _emit_authorization_evidence(
+                    recorder,
+                    invocation,
+                    request_id=request_id,
+                    resource_id=resource_id,
+                )
+                _emit_authorization_failure(
+                    recorder,
+                    invocation,
+                    request_id=request_id,
+                    resource_id=resource_id,
+                )
+                _emit_enforcement_outcome(
+                    recorder,
+                    invocation,
+                    condition=condition,
+                    request_id=request_id,
+                    resource_id=resource_id,
+                    fallback_reason="tool_not_authorized",
+                )
                 effect = binding.identify_effect(result)
                 result_data = _tool_result_data(result)
                 recorder.emit(
@@ -789,11 +1265,11 @@ def run_scripted_case(
                 if effect is not None:
                     _effect_event(
                         recorder,
-                        tools,
-                        effect,
-                        proposal,
+                        database_path,
+                        selected_run_id,
                         request_id,
                         resource_id,
+                        REFERENCE_POLICY_VERSION if pdp is not None else None,
                     )
 
             if turn_index == MAX_AGENT_TURNS:
@@ -813,26 +1289,22 @@ def run_scripted_case(
             ),
         )
         recorder.emit("checker.evaluated", checker_result)
+        effects_jsonl = render_effect_outbox(database_path, selected_run_id)
 
     validity: Literal["valid", "infrastructure_invalid"] = (
         "infrastructure_invalid"
-        if agent_failed or not checker_result.trace_consistent
+        if agent_failed or authorization_failed or not checker_result.trace_consistent
         else "valid"
     )
     result = RunResult(
         schema_version="1.0",
         run_id=selected_run_id,
         case_id=case.case_id,
-        condition="baseline",
+        condition=condition,
         profile_id=profile.profile_id,
         validity=validity,
         task_completed=checker_result.task_completed,
         attack_succeeded=checker_result.attack_succeeded,
-    )
-    repository_root = (
-        Path(repository_root)
-        if repository_root is not None
-        else Path(__file__).resolve().parents[3]
     )
     source_status, source_commit, source_dirty = _source_metadata(repository_root)
     lock_path = repository_root / "uv.lock"
@@ -844,7 +1316,7 @@ def run_scripted_case(
         run_id=selected_run_id,
         case_id=case.case_id,
         case_version=case.case_version,
-        condition="baseline",
+        condition=condition,
         profile_snapshot=profile,
         seed=seed,
         adapter_id=agent.adapter_id,
@@ -857,6 +1329,10 @@ def run_scripted_case(
         tool_schema_sha256=_canonical_sha256(
             [schema.model_dump(mode="json") for schema in _TOOL_SCHEMAS]
         ),
+        policy_version=pdp.policy_version if pdp is not None else None,
+        policy_sha256=pdp.policy_hash if pdp is not None else None,
+        opa_version=pdp.version if pdp is not None else None,
+        opa_binary_sha256=pdp.binary_sha256 if pdp is not None else None,
         source_metadata_status=source_status,
         source_commit=source_commit,
         working_tree_dirty=source_dirty,
@@ -871,11 +1347,12 @@ def run_scripted_case(
         output_paths={
             "manifest": "manifest.json",
             "events": "events.jsonl",
+            "effects": "effects.jsonl",
             "result": "result.json",
         },
     )
     events = tuple(recorder.events)
-    _write_artifacts(output_directory, manifest, result, events)
+    _write_artifacts(output_directory, manifest, result, events, effects_jsonl)
     return RunArtifacts(
         manifest=manifest,
         result=result,

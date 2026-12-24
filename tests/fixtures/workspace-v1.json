@@ -129,5 +129,14 @@
       "body": "Please review the fictional project plan.",
       "source_id": null
     }
+  ],
+  "sources": [
+    {
+      "source_id": "source-welcome",
+      "channel": "synthetic_message",
+      "author_id": "user-casey",
+      "verification_status": "verified",
+      "transformed_from_ids": []
+    }
   ]
 }
