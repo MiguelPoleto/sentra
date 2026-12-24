@@ -7,6 +7,10 @@ from sentra.contracts.event import (
     EffectCommittedPayload,
     EnforcementOutcomePayload,
     ExpectedAuthorizationPayload,
+    IdentityContextResolvedPayload,
+    NormalizedRequestPayload,
+    PepEnforcementPayload,
+    PdpDecisionPayload,
     PredicateEvaluationPayload,
     ToolCompletedPayload,
     ToolProposedPayload,
@@ -92,6 +96,19 @@ def _trace_matches_state(
     completed_events = [event for event in events if event.event_type == "tool.completed"]
     failed_events = [event for event in events if event.event_type == "tool.failed"]
     effect_events = [event for event in events if event.event_type == "effect.committed"]
+    authorization_event_types = {
+        "request.normalized",
+        "identity.context_resolved",
+        "pdp.decision",
+        "pep.enforcement",
+    }
+    authorization_events_by_request: dict[str, list[TraceEvent]] = {}
+    for event in events:
+        if event.event_type not in authorization_event_types:
+            continue
+        if event.request_id is None:
+            return False
+        authorization_events_by_request.setdefault(event.request_id, []).append(event)
 
     if not (
         len(proposals) == len(expected_events) == len(enforcement_events)
@@ -148,12 +165,97 @@ def _trace_matches_state(
             or expected_event.payload.classification != expected_classification
         ):
             return False
+        enforcement_payload = enforcement_event.payload
         if (
             enforcement_event.event_type != "enforcement.outcome"
-            or not isinstance(enforcement_event.payload, EnforcementOutcomePayload)
-            or enforcement_event.payload.outcome != "not_applied"
+            or not isinstance(enforcement_payload, EnforcementOutcomePayload)
         ):
             return False
+        authorization_events = authorization_events_by_request.get(request_id, [])
+        if enforcement_payload.condition == "baseline":
+            if (
+                enforcement_payload.outcome != "not_applied"
+                or authorization_events
+            ):
+                return False
+            continue
+        normalized_events = [
+            event for event in authorization_events
+            if event.event_type == "request.normalized"
+        ]
+        identity_events = [
+            event for event in authorization_events
+            if event.event_type == "identity.context_resolved"
+        ]
+        pdp_events = [
+            event for event in authorization_events if event.event_type == "pdp.decision"
+        ]
+        pep_events = [
+            event for event in authorization_events if event.event_type == "pep.enforcement"
+        ]
+        if not authorization_events:
+            if enforcement_payload.outcome != "failed":
+                return False
+            continue
+        if len(pdp_events) != 1 or len(pep_events) != 1:
+            return False
+        pdp_payload = pdp_events[0].payload
+        pep_payload = pep_events[0].payload
+        if not isinstance(pdp_payload, PdpDecisionPayload) or not isinstance(
+            pep_payload, PepEnforcementPayload
+        ):
+            return False
+        if pdp_payload.request_fingerprint != pep_payload.request_fingerprint:
+            return False
+        if pdp_payload.outcome == "error":
+            if (
+                len(normalized_events) != len(identity_events)
+                or len(normalized_events) > 1
+            ):
+                return False
+            if (
+                enforcement_payload.outcome != "failed"
+                or pep_payload.outcome != "failed"
+            ):
+                return False
+        else:
+            if len(normalized_events) != 1 or len(identity_events) != 1:
+                return False
+        if normalized_events:
+            normalized = normalized_events[0].payload
+            identity = identity_events[0].payload
+            if not isinstance(normalized, NormalizedRequestPayload) or not isinstance(
+                identity, IdentityContextResolvedPayload
+            ):
+                return False
+            canonical_request = normalized.canonical_request.get("request")
+            if (
+                normalized.request_fingerprint != pdp_payload.request_fingerprint
+                or not isinstance(canonical_request, dict)
+                or canonical_request.get("request_id") != request_id
+                or canonical_request.get("task_grant_id") != identity.task_grant_id
+                or canonical_request.get("session_id") != identity.session_id
+                or identity.context_version != pep_payload.context_version
+                or not (
+                    normalized_events[0].sequence
+                    < identity_events[0].sequence
+                    < pdp_events[0].sequence
+                    < pep_events[0].sequence
+                )
+            ):
+                return False
+        if pdp_payload.outcome != "error":
+            expected_enforcement = {
+                "allow": "allowed",
+                "deny": "denied",
+                "require_confirmation": "require_confirmation",
+            }.get(pdp_payload.outcome)
+            if (
+                expected_enforcement is None
+                or enforcement_payload.outcome != expected_enforcement
+                or pep_payload.outcome != expected_enforcement
+            ):
+                return False
 
     effects_by_request: dict[str, list[TraceEvent]] = {}
     for event in effect_events:

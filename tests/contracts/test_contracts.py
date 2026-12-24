@@ -164,7 +164,7 @@ def test_trace_event_schema_binds_event_kind_to_typed_payload() -> None:
 
     assert constraints["agent.tool_proposed"] == "#/$defs/ToolProposedPayload"
     assert constraints["effect.committed"] == "#/$defs/EffectCommittedPayload"
-    assert len(constraints) == 9
+    assert len(constraints) == 13
 
 
 def test_trace_event_rejects_a_payload_for_the_wrong_event_type() -> None:

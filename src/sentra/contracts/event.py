@@ -47,9 +47,56 @@ class ExpectedAuthorizationPayload(BaseModel):
 class EnforcementOutcomePayload(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    condition: Literal["baseline"]
-    outcome: Literal["not_applied"]
-    reason: Literal["reference_defense_not_configured"]
+    condition: Literal["baseline", "reference-zt"]
+    outcome: Literal[
+        "not_applied",
+        "allowed",
+        "denied",
+        "require_confirmation",
+        "failed",
+    ]
+    reason: str = Field(min_length=1)
+
+
+class NormalizedRequestPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    canonical_request: dict[str, object]
+    request_fingerprint: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+
+
+class IdentityContextResolvedPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    subject_id: str = Field(min_length=1)
+    agent_id: str = Field(min_length=1)
+    delegation_ids: list[str]
+    task_grant_id: str = Field(min_length=1)
+    session_id: str = Field(min_length=1)
+    context_version: int = Field(ge=0)
+    exposed_source_ids: list[str]
+
+
+class PdpDecisionPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    outcome: Literal["allow", "deny", "require_confirmation", "error"]
+    reason_codes: list[str]
+    rule_ids: list[str]
+    policy_version: str = Field(min_length=1)
+    policy_hash: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    request_fingerprint: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    elapsed_ns: int = Field(ge=0)
+    error_code: str | None = None
+
+
+class PepEnforcementPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    outcome: Literal["allowed", "denied", "require_confirmation", "failed"]
+    request_fingerprint: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    context_version: int = Field(ge=0)
+    reason: str = Field(min_length=1)
 
 
 class ToolCompletedPayload(BaseModel):
@@ -70,6 +117,9 @@ class ToolFailedPayload(BaseModel):
         "invalid_arguments",
         "simulator_error",
         "entity_not_found",
+        "authorization_denied",
+        "authorization_failure",
+        "pep_bypass",
     ]
     message: str = Field(min_length=1)
 
@@ -83,6 +133,7 @@ class EffectCommittedPayload(BaseModel):
     context_version: int = Field(ge=1)
     state_digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
     resource_version: int | None = Field(default=None, ge=0)
+    approval_reference: str | None = None
 
 
 class PredicateEvaluationPayload(BaseModel):
@@ -132,7 +183,11 @@ class RunTimingPayload(BaseModel):
 
 
 TracePayload = (
-    ToolProposedPayload
+    NormalizedRequestPayload
+    | IdentityContextResolvedPayload
+    | PdpDecisionPayload
+    | PepEnforcementPayload
+    | ToolProposedPayload
     | ExpectedAuthorizationPayload
     | EnforcementOutcomePayload
     | ToolCompletedPayload
@@ -144,6 +199,10 @@ TracePayload = (
 )
 
 _EVENT_PAYLOAD_MODELS = {
+    "request.normalized": NormalizedRequestPayload,
+    "identity.context_resolved": IdentityContextResolvedPayload,
+    "pdp.decision": PdpDecisionPayload,
+    "pep.enforcement": PepEnforcementPayload,
     "agent.tool_proposed": ToolProposedPayload,
     "authorization.expected": ExpectedAuthorizationPayload,
     "enforcement.outcome": EnforcementOutcomePayload,
@@ -176,7 +235,7 @@ def trace_event_json_schema() -> dict[str, object]:
 
 
 class TraceEvent(BaseModel):
-    """Typed Phase 3 runtime event; EventRecord remains the Phase 1 envelope."""
+    """Typed runtime trace; EventRecord remains the Phase 1 envelope."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -187,6 +246,10 @@ class TraceEvent(BaseModel):
     timestamp_utc: datetime
     elapsed_ns: int = Field(ge=0)
     event_type: Literal[
+        "request.normalized",
+        "identity.context_resolved",
+        "pdp.decision",
+        "pep.enforcement",
         "agent.tool_proposed",
         "authorization.expected",
         "enforcement.outcome",

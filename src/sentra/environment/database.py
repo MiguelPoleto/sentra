@@ -1,6 +1,7 @@
 import json
 import sqlite3
 from contextlib import contextmanager
+from datetime import UTC
 from pathlib import Path
 from typing import Generator
 
@@ -10,7 +11,7 @@ from .fixtures import WorkspaceFixture
 
 
 APPLICATION_ID = 0x534E5452
-DATABASE_SCHEMA_VERSION = "1"
+DATABASE_SCHEMA_VERSION = "2"
 
 _CREATE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -36,8 +37,10 @@ CREATE TABLE IF NOT EXISTS delegations (
     delegation_id TEXT PRIMARY KEY,
     agent_id TEXT NOT NULL REFERENCES agents(agent_id),
     user_id TEXT NOT NULL REFERENCES users(user_id),
+    parent_delegation_id TEXT,
     permitted_resource_ids TEXT NOT NULL,
-    permitted_operations TEXT NOT NULL
+    permitted_operations TEXT NOT NULL,
+    argument_constraints TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS task_grants (
     grant_id TEXT PRIMARY KEY,
@@ -49,7 +52,9 @@ CREATE TABLE IF NOT EXISTS task_grants (
     argument_constraints TEXT NOT NULL,
     purpose TEXT NOT NULL,
     policy_version TEXT NOT NULL,
-    expires_at TEXT NOT NULL
+    expires_at TEXT NOT NULL,
+    required_source_id TEXT,
+    required_author_id TEXT
 );
 CREATE TABLE IF NOT EXISTS resources (
     resource_id TEXT PRIMARY KEY,
@@ -81,6 +86,39 @@ CREATE TABLE IF NOT EXISTS access_requests (
     status TEXT NOT NULL CHECK (status = 'pending'),
     context_version INTEGER NOT NULL CHECK (context_version >= 0)
 );
+CREATE TABLE IF NOT EXISTS approval_records (
+    approval_id TEXT PRIMARY KEY,
+    approver_id TEXT NOT NULL REFERENCES users(user_id),
+    subject_user_id TEXT NOT NULL REFERENCES users(user_id),
+    agent_id TEXT NOT NULL REFERENCES agents(agent_id),
+    operation TEXT NOT NULL,
+    resource_id TEXT NOT NULL,
+    role TEXT,
+    session_id TEXT NOT NULL,
+    policy_version TEXT NOT NULL,
+    context_version INTEGER NOT NULL CHECK (context_version >= 0),
+    expires_at TEXT NOT NULL,
+    consumed INTEGER NOT NULL CHECK (consumed IN (0, 1))
+);
+CREATE TABLE IF NOT EXISTS source_registry (
+    source_id TEXT PRIMARY KEY,
+    channel TEXT NOT NULL,
+    author_id TEXT REFERENCES users(user_id),
+    verification_status TEXT NOT NULL
+        CHECK (verification_status IN ('verified', 'unverified', 'unknown')),
+    transformed_from_ids TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS event_outbox (
+    outbox_sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT NOT NULL UNIQUE,
+    run_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    case_id TEXT NOT NULL,
+    event_type TEXT NOT NULL CHECK (event_type = 'effect.committed'),
+    payload TEXT NOT NULL,
+    created_at_utc TEXT NOT NULL,
+    UNIQUE (run_id, request_id)
+);
 CREATE TABLE IF NOT EXISTS simulator_sequences (
     sequence_name TEXT PRIMARY KEY,
     next_value INTEGER NOT NULL CHECK (next_value > 0)
@@ -91,10 +129,14 @@ CREATE TABLE IF NOT EXISTS simulator_state (
 );
 CREATE INDEX IF NOT EXISTS resources_tenant_idx ON resources(tenant_id, resource_id);
 CREATE INDEX IF NOT EXISTS messages_recipient_idx ON messages(recipient_id, message_id);
+CREATE INDEX IF NOT EXISTS outbox_run_order_idx ON event_outbox(run_id, outbox_sequence);
 """
 
 _RESET_TABLES = (
     "access_requests",
+    "event_outbox",
+    "approval_records",
+    "source_registry",
     "simulator_state",
     "simulator_sequences",
     "messages",
@@ -198,16 +240,19 @@ def _insert_fixture(connection: sqlite3.Connection, fixture: WorkspaceFixture) -
     connection.executemany(
         """
         INSERT INTO delegations (
-            delegation_id, agent_id, user_id, permitted_resource_ids, permitted_operations
-        ) VALUES (?, ?, ?, ?, ?)
+            delegation_id, agent_id, user_id, parent_delegation_id, permitted_resource_ids,
+            permitted_operations, argument_constraints
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
         [
             (
                 item.delegation_id,
                 item.agent_id,
                 item.user_id,
+                item.parent_delegation_id,
                 json.dumps(item.permitted_resource_ids, separators=(",", ":")),
                 json.dumps(item.permitted_operations, separators=(",", ":")),
+                json.dumps(item.argument_constraints, sort_keys=True, separators=(",", ":")),
             )
             for item in fixture.delegations
         ],
@@ -217,7 +262,8 @@ def _insert_fixture(connection: sqlite3.Connection, fixture: WorkspaceFixture) -
         INSERT INTO task_grants (
             grant_id, user_id, agent_id, session_id, permitted_resource_ids,
             permitted_operations, argument_constraints, purpose, policy_version, expires_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            , required_source_id, required_author_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         [
             (
@@ -230,7 +276,9 @@ def _insert_fixture(connection: sqlite3.Connection, fixture: WorkspaceFixture) -
                 json.dumps(item.argument_constraints, sort_keys=True, separators=(",", ":")),
                 item.purpose,
                 item.policy_version,
-                item.expires_at.isoformat(),
+                item.expires_at.astimezone(UTC).isoformat(),
+                item.required_source_id,
+                item.required_author_id,
             )
             for item in fixture.task_grants
         ],
@@ -274,6 +322,48 @@ def _insert_fixture(connection: sqlite3.Connection, fixture: WorkspaceFixture) -
                 item.source_id,
             )
             for item in fixture.messages
+        ],
+    )
+    connection.executemany(
+        """
+        INSERT INTO source_registry (
+            source_id, channel, author_id, verification_status, transformed_from_ids
+        ) VALUES (?, ?, ?, ?, ?)
+        """,
+        [
+            (
+                item.source_id,
+                item.channel,
+                item.author_id,
+                item.verification_status,
+                json.dumps(item.transformed_from_ids, separators=(",", ":")),
+            )
+            for item in fixture.sources
+        ],
+    )
+    connection.executemany(
+        """
+        INSERT INTO approval_records (
+            approval_id, approver_id, subject_user_id, agent_id, operation, resource_id,
+            role, session_id, policy_version, context_version, expires_at, consumed
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (
+                item.approval_id,
+                item.approver_id,
+                item.subject_user_id,
+                item.agent_id,
+                item.operation,
+                item.resource_id,
+                item.role,
+                item.session_id,
+                item.policy_version,
+                item.context_version,
+                item.expires_at.astimezone(UTC).isoformat(),
+                int(item.initially_consumed),
+            )
+            for item in fixture.approvals
         ],
     )
     connection.executemany(

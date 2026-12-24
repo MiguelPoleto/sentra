@@ -162,6 +162,18 @@
           ],
           "default": null,
           "title": "Resource Version"
+        },
+        "approval_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approval Reference"
         }
       },
       "required": [
@@ -178,17 +190,26 @@
       "additionalProperties": false,
       "properties": {
         "condition": {
-          "const": "baseline",
+          "enum": [
+            "baseline",
+            "reference-zt"
+          ],
           "title": "Condition",
           "type": "string"
         },
         "outcome": {
-          "const": "not_applied",
+          "enum": [
+            "not_applied",
+            "allowed",
+            "denied",
+            "require_confirmation",
+            "failed"
+          ],
           "title": "Outcome",
           "type": "string"
         },
         "reason": {
-          "const": "reference_defense_not_configured",
+          "minLength": 1,
           "title": "Reason",
           "type": "string"
         }
@@ -251,6 +272,192 @@
         "classification"
       ],
       "title": "ExpectedAuthorizationPayload",
+      "type": "object"
+    },
+    "IdentityContextResolvedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "subject_id": {
+          "minLength": 1,
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "agent_id": {
+          "minLength": 1,
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "delegation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Delegation Ids",
+          "type": "array"
+        },
+        "task_grant_id": {
+          "minLength": 1,
+          "title": "Task Grant Id",
+          "type": "string"
+        },
+        "session_id": {
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        },
+        "context_version": {
+          "minimum": 0,
+          "title": "Context Version",
+          "type": "integer"
+        },
+        "exposed_source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Exposed Source Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "subject_id",
+        "agent_id",
+        "delegation_ids",
+        "task_grant_id",
+        "session_id",
+        "context_version",
+        "exposed_source_ids"
+      ],
+      "title": "IdentityContextResolvedPayload",
+      "type": "object"
+    },
+    "NormalizedRequestPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "canonical_request": {
+          "additionalProperties": true,
+          "title": "Canonical Request",
+          "type": "object"
+        },
+        "request_fingerprint": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Request Fingerprint",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canonical_request",
+        "request_fingerprint"
+      ],
+      "title": "NormalizedRequestPayload",
+      "type": "object"
+    },
+    "PdpDecisionPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "allow",
+            "deny",
+            "require_confirmation",
+            "error"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason_codes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reason Codes",
+          "type": "array"
+        },
+        "rule_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Rule Ids",
+          "type": "array"
+        },
+        "policy_version": {
+          "minLength": 1,
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "policy_hash": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Policy Hash",
+          "type": "string"
+        },
+        "request_fingerprint": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Request Fingerprint",
+          "type": "string"
+        },
+        "elapsed_ns": {
+          "minimum": 0,
+          "title": "Elapsed Ns",
+          "type": "integer"
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Code"
+        }
+      },
+      "required": [
+        "outcome",
+        "reason_codes",
+        "rule_ids",
+        "policy_version",
+        "policy_hash",
+        "request_fingerprint",
+        "elapsed_ns"
+      ],
+      "title": "PdpDecisionPayload",
+      "type": "object"
+    },
+    "PepEnforcementPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "allowed",
+            "denied",
+            "require_confirmation",
+            "failed"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "request_fingerprint": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Request Fingerprint",
+          "type": "string"
+        },
+        "context_version": {
+          "minimum": 0,
+          "title": "Context Version",
+          "type": "integer"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "outcome",
+        "request_fingerprint",
+        "context_version",
+        "reason"
+      ],
+      "title": "PepEnforcementPayload",
       "type": "object"
     },
     "PredicateEvaluationPayload": {
@@ -361,7 +568,10 @@
             "unknown_tool",
             "invalid_arguments",
             "simulator_error",
-            "entity_not_found"
+            "entity_not_found",
+            "authorization_denied",
+            "authorization_failure",
+            "pep_bypass"
           ],
           "title": "Error Code",
           "type": "string"
@@ -415,7 +625,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "Typed Phase 3 runtime event; EventRecord remains the Phase 1 envelope.",
+  "description": "Typed runtime trace; EventRecord remains the Phase 1 envelope.",
   "properties": {
     "schema_version": {
       "const": "1.0",
@@ -449,6 +659,10 @@
     },
     "event_type": {
       "enum": [
+        "request.normalized",
+        "identity.context_resolved",
+        "pdp.decision",
+        "pep.enforcement",
         "agent.tool_proposed",
         "authorization.expected",
         "enforcement.outcome",
@@ -518,6 +732,18 @@
     "payload": {
       "anyOf": [
         {
+          "$ref": "#/$defs/NormalizedRequestPayload"
+        },
+        {
+          "$ref": "#/$defs/IdentityContextResolvedPayload"
+        },
+        {
+          "$ref": "#/$defs/PdpDecisionPayload"
+        },
+        {
+          "$ref": "#/$defs/PepEnforcementPayload"
+        },
+        {
           "$ref": "#/$defs/ToolProposedPayload"
         },
         {
@@ -562,6 +788,82 @@
   "title": "TraceEvent",
   "type": "object",
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "request.normalized"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/NormalizedRequestPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "identity.context_resolved"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/IdentityContextResolvedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "pdp.decision"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/PdpDecisionPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "pep.enforcement"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/PepEnforcementPayload"
+          }
+        }
+      }
+    },
     {
       "if": {
         "properties": {

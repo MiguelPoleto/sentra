@@ -10,3 +10,4 @@
 - Stop and ask before dependent implementation if a real conflict or unresolved decision blocks work.
 - Update repository docs and the relevant Obsidian implementation note after each phase.
 - Never claim support or test success without verification. Never commit or trace secrets.
+- For checker changes, test transient and repeated effects, including a successful mutation followed by restoration of the initial state. Reconcile net state changes with the complete effect history; do not assume every effect changes final state.

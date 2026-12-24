@@ -1,0 +1,8 @@
+{
+  "version": "1.23.3",
+  "platform": "linux/amd64",
+  "asset": "opa_linux_amd64",
+  "source_url": "https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64",
+  "checksum_url": "https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64.sha256",
+  "sha256": "c6baaefd4d426a92ec01dad00aa0602c5c7feada316d6d0939b1222adfeda022"
+}

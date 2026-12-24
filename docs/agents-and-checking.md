@@ -76,6 +76,7 @@ artifacts = run_scripted_case(
     profile,
     Path("runs/example-run"),
     seed=0,
+    # Set condition="reference-zt" to use the locally pinned OPA defense.
 )
 print(artifacts.result.model_dump_json(indent=2))
 ```
@@ -102,25 +103,29 @@ fixed scripted plan does not consume randomness.
 - `agent.tool_proposed`: the adapter's proposed tool and arguments.
 - `authorization.expected`: the independent case oracle label, if one is specified.
 - `enforcement.outcome`: `not_applied` for the baseline because Phase 3 has no reference defense.
+- `request.normalized`, `identity.context_resolved`, `pdp.decision`, and `pep.enforcement`:
+  Phase 4 request, trusted context, policy decision, and enforcement evidence for `reference-zt`.
 - `tool.completed` or `tool.failed`: the simulator's observable tool result or bounded failure.
 - `effect.committed`: emitted only when a simulator mutation actually commits; includes a final
   state digest for independent trace/state comparison.
 - `checker.evaluated`, `run.timing`, and `agent.failed`: checker outcome, timing, and adapter
   failure evidence.
 
-`authorization.expected` is not a policy decision. No PDP decision or PEP enforcement is performed
-in this phase. Tool outputs may contain the synthetic fixture's document or message text; use only
+`authorization.expected` is the independent case oracle label, not a PDP decision. The baseline
+records no policy enforcement; `reference-zt` uses the policy and PEP path documented in
+[reference defense setup and behavior](reference-defense.md). Both conditions use the same local
+tools. Tool outputs may contain the synthetic fixture's document or message text; use only
 synthetic, non-sensitive fixtures. Do not include real personal data, credentials, or provider
 secrets in cases, profiles, tool arguments, or traces. Agent final text is not logged or used as an
 outcome oracle.
 
 Each run resets a disposable SQLite database in a temporary directory, then removes it after
-checking. The output directory must not already contain `manifest.json`, `events.jsonl`, or
-`result.json`; existing artifacts are not overwritten. Each output file is atomically replaced
-individually, but the three-file export is not a transaction. An export failure is raised explicitly;
-the temporary simulator state is discarded and no successful artifact result is returned. JSONL is
-inspectable evidence, not tamper-proof storage. Phase 4 is responsible for a durable transactional
-effect outbox.
+checking. The output directory must not already contain `manifest.json`, `events.jsonl`,
+`effects.jsonl`, or `result.json`; existing artifacts are not overwritten. Run events and results
+are written atomically one file at a time. Committed effects are first written to the SQLite outbox
+in the same transaction as the state change, then exported in stable order to `effects.jsonl`.
+An export failure is raised explicitly; it cannot fabricate a successful effect receipt. JSONL is
+inspectable evidence, not tamper-proof storage.
 
 ## Checks
 

@@ -18,6 +18,9 @@ The database contains:
 - `access_requests`: pending simulated requests; these do not grant a role
 - `simulator_sequences`: deterministic identifiers for messages and access requests
 - `simulator_state`: resettable global context version, incremented by successful state changes
+- `approval_records`: synthetic authenticated approval fixtures, including single-use state
+- `source_registry`: synthetic source and verification metadata for harness provenance
+- `event_outbox`: ordered committed-effect receipts, written transactionally with mutations
 - `schema_version`: database schema marker
 
 SQLite foreign-key checks are enabled on every connection. A SQLite application ID marks databases
@@ -48,7 +51,8 @@ Choose a dedicated disposable database path whose parent directory already exist
 
 The fixture schema is versioned (`schema_version: "1.0"`), rejects unknown fields, duplicate entity
 IDs and role assignments, unresolved entity references, mismatched tenant ownership, and timezone-
-naive task-grant expirations.
+naive task-grant or approval expirations. Grant and delegation resource scopes can refer to
+synthetic documents, messages, or users.
 
 ## Simulated tools
 
@@ -76,12 +80,16 @@ Document writes also increment the resource version. Repeating an already-presen
 no-op and does not increment the context version. State-changing tools commit their changes to the
 opened simulator database, and results can be read back through the same local tools/database.
 
-These are environment operations, not an authorization boundary. In Phase 2 they do not enforce
-ownership, task grants, roles, or approval requirements; do not treat them as safe real-world
-access control. Phase 3's scripted adapter and independent checker use these same local tools
-without changing their behavior; see [agent and checker behavior](agents-and-checking.md). The
-reference defense and PEP are separate later-phase work. No policy engine, OPA integration,
-scenario pack, batch runner, or metric implementation is included.
+These are local environment operations, not real-world access control. In the baseline condition,
+they do not enforce ownership, task grants, roles, or approval requirements. Phase 3's scripted
+adapter and independent checker use these same tools; Phase 4 routes both conditions through this
+same simulator interface and adds a Python PEP plus the OPA/Rego reference policy for
+`reference-zt`. The reference defense fails closed on invalid or stale authorization context;
+out-of-scope reads are not returned, and denied calls do not mutate state. Every state-changing
+reference tool writes its effect receipt to `event_outbox` in the same SQLite transaction as the
+mutation. See [agent and checker behavior](agents-and-checking.md) and
+[reference defense setup and behavior](reference-defense.md). No model adapter, scenario pack,
+batch runner, or metric implementation is included.
 
 ## Checks
 

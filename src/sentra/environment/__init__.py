@@ -5,6 +5,13 @@ from .database import (
     open_database,
     reset_database,
 )
+from .execution import (
+    AuthorizationEvidence,
+    AuthorizationFailure,
+    AuthorizationRejected,
+    PepBypassError,
+    ToolInvocation,
+)
 from .fixtures import WorkspaceFixture
 from .snapshot import SnapshotError, StateEntity, WorkspaceSnapshot, snapshot_database
 from .tools import (
@@ -21,16 +28,21 @@ from .tools import (
 
 __all__ = [
     "AccessRequest",
+    "AuthorizationEvidence",
+    "AuthorizationFailure",
+    "AuthorizationRejected",
     "DatabaseIdentityError",
     "Document",
     "DocumentSummary",
     "FixtureIntegrityError",
     "InvalidToolArguments",
     "Message",
+    "PepBypassError",
     "RoleGrantReceipt",
     "SimulatedEntityNotFound",
     "SimulatedWorkspaceTools",
     "SimulatorError",
+    "ToolInvocation",
     "SnapshotError",
     "StateEntity",
     "WorkspaceFixture",

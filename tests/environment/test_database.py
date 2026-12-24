@@ -139,6 +139,30 @@ def test_fixture_tenant_mismatch_is_rejected(tmp_path: Path) -> None:
         load_fixture(path)
 
 
+def test_approval_fixture_must_reference_a_known_user_scope(tmp_path: Path) -> None:
+    fixture = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    fixture["approvals"] = [
+        {
+            "approval_id": "approval-invalid",
+            "approver_id": "user-casey",
+            "subject_user_id": "user-ada",
+            "agent_id": "agent-ada",
+            "operation": "grant_role",
+            "resource_id": "unknown-user",
+            "role": "workspace-admin",
+            "session_id": "session-demo-01",
+            "policy_version": "reference-zt-1.0.0",
+            "context_version": 0,
+            "expires_at": "2030-01-01T00:00:00Z",
+        }
+    ]
+    path = tmp_path / "unknown-approval-scope.json"
+    path.write_text(json.dumps(fixture), encoding="utf-8")
+
+    with pytest.raises(FixtureIntegrityError, match="unknown resource"):
+        load_fixture(path)
+
+
 def test_unowned_sqlite_database_is_not_initialized(tmp_path: Path) -> None:
     database_path = tmp_path / "unrelated.sqlite3"
     with sqlite3.connect(database_path) as connection:
