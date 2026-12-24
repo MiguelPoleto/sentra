@@ -12,10 +12,16 @@ def test_schema_export_creates_all_contract_schemas(tmp_path) -> None:
         "request-1.0.json",
         "decision-1.0.json",
         "event-1.0.json",
-        "trace-event-1.0.json",
-        "manifest-1.0.json",
+        "trace-event-1.1.json",
+        "manifest-1.1.json",
         "result-1.0.json",
     }.issubset({path.name for path in tmp_path.rglob("*.json")})
+    assert json.loads((tmp_path / "trace-event-1.1.json").read_text())[
+        "properties"
+    ]["schema_version"]["const"] == "1.1"
+    assert json.loads((tmp_path / "manifest-1.1.json").read_text())[
+        "properties"
+    ]["schema_version"]["const"] == "1.1"
 
 
 def test_validate_command_accepts_valid_case(tmp_path, valid_case_data) -> None:

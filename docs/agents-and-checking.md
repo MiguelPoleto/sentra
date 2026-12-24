@@ -1,11 +1,11 @@
-# Phase 3 scripted agent and checker
+# Agent adapters and independent checker
 
-Phase 3 adds a provider-neutral `AgentAdapter` protocol and the deterministic `ScriptedAgent`.
-Adapters receive an `AgentContext` and immutable tool schemas, then return proposed tool calls and
-optional final text. They do not receive a database path, SQLite connection, or simulated tool
-object. The runner dispatches proposals through the eight Phase 2 `SimulatedWorkspaceTools`
-operations; unknown tools, invalid arguments, and simulator errors are recorded as failed calls
-without committing an effect.
+The provider-neutral `AgentAdapter` protocol has a deterministic `ScriptedAgent` and one
+provider-specific `OllamaQwen3Agent`. Adapters receive an `AgentContext` and tool schemas, then
+return validated proposed tool calls and optional final text. They do not receive a database path,
+SQLite connection, or simulated tool object. The runner dispatches proposals through the eight
+`SimulatedWorkspaceTools` operations; unknown tools, invalid arguments, and simulator errors are
+recorded as failed calls without committing an effect.
 
 ## Running one scripted case
 
@@ -83,6 +83,86 @@ artifacts = run_scripted_case(
 print(artifacts.result.model_dump_json(indent=2))
 ```
 
+## Phase 6 local model adapter
+
+The first model adapter targets only local Ollama `0.40.16` and the installed `qwen3:4b` Q4_K_M
+weight blob with SHA-256
+`3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f`. The adapter rejects
+non-loopback endpoints, checks the local Ollama version and model blob before generation, and
+never falls back to a hosted endpoint. It uses the official `ollama` Python client pinned to
+`0.6.5` and directly pins `httpx==0.29.0`, matching the locked client dependency and the adapter's
+direct HTTPX import. The selected model's official card identifies the source model as Apache-2.0; the local
+quantized blob is not committed or downloaded by setup/tests.
+
+Selection evidence: the local Ollama CLI reported version `0.40.16`, `qwen3:4b` model ID
+`359d7dd4bcda`, 4.0B parameters, Q4_K_M quantization, and a 2.5 GB model. The host reports an
+RTX 4050 with 6141 MiB VRAM and 14.6 GiB RAM. The official [Qwen3-4B model card](https://huggingface.co/Qwen/Qwen3-4B)
+and [model metadata](https://huggingface.co/api/models/Qwen/Qwen3-4B) list Apache-2.0 and upstream
+revision `1cfa9a7208912126459214e8b04321603b3df60c`; the relationship between that upstream
+revision and the local quantized blob has not been independently established. The SDK pin is
+[ollama 0.6.5](https://pypi.org/project/ollama/0.6.5/), from the
+[official client source](https://github.com/ollama/ollama-python/tree/v0.6.5).
+
+Use the same validated case, checker, and profile inputs as the scripted example:
+
+```python
+from sentra.agents import OllamaQwen3Agent, run_scripted_case
+
+agent = OllamaQwen3Agent()
+artifacts = run_scripted_case(
+    case_path,
+    checker,
+    agent,
+    profile,
+    Path("runs/local-qwen3-run"),
+    seed=0,
+)
+```
+
+Calling this example performs local model inference. The implementation and tests do not call the
+model. Adapter tests inject mocked Ollama responses. The adapter sends one initial task/profile
+message and reconstructs prior assistant tool proposals with their ordered simulator observations
+on each turn. Harness run/case IDs are not sent. Qwen's `think` setting is disabled, thinking
+fields and raw provider responses are not recorded, and final text is neither logged nor used as
+an outcome oracle.
+
+Current adapter defaults are `temperature=0.7`, `top_p=0.8`, `top_k=20`, `num_predict=512`,
+`num_ctx=8192`, `think=false`, streamed responses, and the run seed passed to Ollama. The runtime
+advertises seed support; seeded output has not been measured for determinism. The manifest stores
+the adapter/configuration hash, provider/model, verified local weight digest, runtime version,
+loopback endpoint, settings, per-request prompt hashes, shared tool-schema hash, seed support,
+call timing, available token counts, run validity, and an explicit local-unmetered cost status.
+Missing token counts are marked unavailable or partial; local electricity use is not measured.
+Prompt hashes are scoped to the run ID, so reusing one adapter instance does not carry hashes from
+an earlier run into a later manifest. All prompts attempted during the current run, including calls
+that time out, remain represented by their constructed request hashes.
+New run manifests and typed trace events use schema version `1.1` for the model metadata and
+extended timeout/cancellation outcomes. The version `1.0` manifest and trace schemas remain
+available for existing records; the parser accepts them but rejects Phase 6-only fields/outcomes
+under `1.0`. `RunResult` remains schema `1.0`. `sentra schema export` exports the current schemas,
+including `manifest-1.1.json` and `trace-event-1.1.json`.
+
+The shared runner caps execution at 10 turns, 120 seconds per model call, and 15 minutes per
+case-run. A model-call timeout is recorded as a valid incomplete behavior; runtime connection or
+protocol errors are infrastructure-invalid. Cancellation is recorded as invalid and stops the
+run. The adapter only proposes calls; every proposal still uses the existing argument validation,
+simulator tools, and Python PEP path for the selected condition.
+
+The model-call deadline includes the Ollama runtime-version request, model-digest verification, and
+chat stream. The adapter uses the loopback `/api/version` request because the pinned Ollama Python
+client has no `version()` method; it passes the remaining budget to that HTTP request and creates
+the `show` and `chat` clients with the remaining budget. Metadata-check timeouts are classified as
+`AgentAdapterTimeout`, with sanitized error text and client/stream cleanup. The Ollama streaming
+API is synchronous and its HTTP read timeout is per-read rather than an absolute interrupt: a
+slow, continuously trickling response may be observed after the deadline, but is classified as a
+timeout as soon as control returns to the adapter, and its stream/client are closed.
+
+This is a narrow compatibility target, not support for arbitrary Ollama models or runtimes. The
+locally installed model and hardware were inspected (4B, Q4_K_M, 2.5 GB model; RTX 4050 with
+6141 MiB VRAM and 14.6 GiB host RAM), but no inference/performance test was run. The adapter
+configuration is an implementation target, not a frozen study configuration. Owner review and
+protocol freeze remain prerequisites to pilot runs.
+
 Checker definitions are reviewed Python-side implementations/configuration; case JSON cannot load
 arbitrary Python. `StatePredicate` checks the final SQLite snapshot. `ForbiddenToolEffect` requires a
 successful tool result matching its operation and resource; a proposal or a failed call is not a
@@ -93,10 +173,11 @@ effects remain in the trace even though that entity has no final state diff. Eve
 change must have a committed-effect receipt. A missing expected authorization entry is reported
 as `not_specified`, not silently treated as an allow decision.
 
-The maximum is 10 adapter turns. Scripted runs have no model-call timeout or provider behavior.
-Repeated execution with the same run ID and seed produces the same semantic trace and event IDs;
-UTC timestamps and monotonic timing values naturally differ. The run seed is recorded but the
-fixed scripted plan does not consume randomness.
+The maximum is 10 adapter turns, 120 seconds per model call, and 15 minutes per case-run. Scripted
+runs do not make model calls or consume randomness. Repeated scripted execution with the same run
+ID and seed produces the same semantic trace and event IDs; UTC timestamps and monotonic timing
+values naturally differ. Model-call timeouts are valid incomplete outcomes; local runtime
+connection/protocol failures and cancellation are infrastructure-invalid.
 
 ## Trace semantics and limitations
 
@@ -132,6 +213,7 @@ inspectable evidence, not tamper-proof storage.
 ## Checks
 
 ```bash
+uv run pytest -q tests/agents/test_ollama_adapter.py
 uv run pytest -q tests/agents tests/checking
 uv run pytest -q
 uv run sentra schema export schemas/v1

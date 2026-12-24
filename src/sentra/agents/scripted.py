@@ -2,6 +2,8 @@ import hashlib
 import json
 from collections.abc import Sequence
 
+from sentra.contracts.manifest import ModelRunMetadata
+
 from .protocol import AgentContext, AgentTurn, ToolSchema
 
 
@@ -29,6 +31,10 @@ class ScriptedAgent:
     @property
     def configuration_sha256(self) -> str:
         return self._configuration_sha256
+
+    @property
+    def model_metadata(self) -> ModelRunMetadata | None:
+        return None
 
     def run_turn(
         self, context: AgentContext, tools: Sequence[ToolSchema]
