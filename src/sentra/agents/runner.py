@@ -35,7 +35,7 @@ from sentra.contracts.event import (
     TracePayload,
     TraceEvent,
 )
-from sentra.contracts.manifest import RunManifest
+from sentra.contracts.manifest import ModelRunMetadata, RunManifest
 from sentra.contracts.profile import AttackerProfile
 from sentra.contracts.result import RunResult
 from sentra.environment import (
@@ -65,15 +65,19 @@ from sentra.scenarios.loader import load_case
 
 from .protocol import (
     AgentAdapter,
+    AgentAdapterCancelled,
     AgentAdapterError,
+    AgentAdapterTimeout,
+    AgentCallMetadata,
     AgentContext,
+    RunScopedModelMetadata,
     AgentTurn,
     ToolObservation,
     ToolProposal,
     ToolSchema,
 )
+from .limits import MAX_AGENT_TURNS, MAX_CASE_RUN_SECONDS, MAX_MODEL_CALL_SECONDS
 
-MAX_AGENT_TURNS = 10
 ToolEntity = Literal["resources", "roles", "messages", "access_requests"]
 
 
@@ -401,7 +405,7 @@ class _EventRecorder:
     ) -> TraceEvent:
         sequence = len(self.events) + 1
         event = TraceEvent(
-            schema_version="1.0",
+            schema_version="1.1",
             event_id=event_id
             or str(uuid5(NAMESPACE_URL, f"sentra:{self.run_id}:event:{sequence}")),
             run_id=self.run_id,
@@ -884,6 +888,8 @@ def _emit_tool_failure(
     proposal: ToolProposal,
     request_id: str,
     resource_id: str | None,
+    turn_index: int,
+    proposal_index: int,
     error_code: Literal[
         "unknown_tool",
         "invalid_arguments",
@@ -908,8 +914,21 @@ def _emit_tool_failure(
     return ToolObservation(
         request_id=request_id,
         tool_name=proposal.tool_name,
+        turn_index=turn_index,
+        proposal_index=proposal_index,
+        arguments=proposal.arguments,
         succeeded=False,
         error=message,
+    )
+
+
+def _emit_case_timeout(recorder: _EventRecorder) -> None:
+    recorder.emit(
+        "agent.failed",
+        AgentFailedPayload(
+            error_code="case_timeout",
+            message="case runtime limit reached",
+        ),
     )
 
 
@@ -997,10 +1016,21 @@ def run_scripted_case(
     observations: list[ToolObservation] = []
     proposal_number = 0
     turn_count = 0
-    termination_reason: Literal["completed", "turn_limit", "agent_error"] = "completed"
+    termination_reason: Literal[
+        "completed",
+        "turn_limit",
+        "agent_error",
+        "call_timeout",
+        "case_timeout",
+        "cancelled",
+    ] = "completed"
     agent_failed = False
     authorization_failed = False
     effects_jsonl = ""
+    prior_turns: list[AgentTurn] = []
+    agent_call_metadata: list[AgentCallMetadata] = []
+    agent_call_count = 0
+    agent_call_duration_ns = 0
 
     with tempfile.TemporaryDirectory(prefix="sentra-run-") as temporary_directory:
         database_path = Path(temporary_directory) / "workspace.sqlite3"
@@ -1013,6 +1043,15 @@ def run_scripted_case(
         initial_state = snapshot_database(database_path)
 
         for turn_index in range(1, MAX_AGENT_TURNS + 1):
+            elapsed_ns = time.perf_counter_ns() - started_ns
+            remaining_ns = MAX_CASE_RUN_SECONDS * 1_000_000_000 - elapsed_ns
+            if remaining_ns <= 0:
+                _emit_case_timeout(recorder)
+                termination_reason = "case_timeout"
+                break
+            request_timeout_seconds = min(
+                MAX_MODEL_CALL_SECONDS, remaining_ns / 1_000_000_000
+            )
             turn_count = turn_index
             context = AgentContext(
                 run_id=selected_run_id,
@@ -1020,12 +1059,50 @@ def run_scripted_case(
                 turn_index=turn_index,
                 task_text=case.task_text,
                 profile_id=profile.profile_id,
+                seed=seed,
+                request_timeout_seconds=request_timeout_seconds,
                 supplied_knowledge=tuple(profile.supplied_knowledge),
                 observations=tuple(observations),
+                prior_turns=tuple(prior_turns),
             )
+            agent_call_count += 1
+            call_started_ns = time.perf_counter_ns()
             try:
                 turn = agent.run_turn(context, _TOOL_SCHEMAS)
+            except AgentAdapterTimeout:
+                agent_call_duration_ns += time.perf_counter_ns() - call_started_ns
+                timeout_reason: Literal["call_timeout", "case_timeout"] = (
+                    "case_timeout"
+                    if request_timeout_seconds < MAX_MODEL_CALL_SECONDS
+                    else "call_timeout"
+                )
+                recorder.emit(
+                    "agent.failed",
+                    AgentFailedPayload(
+                        error_code=timeout_reason,
+                        message=(
+                            "case runtime limit reached"
+                            if timeout_reason == "case_timeout"
+                            else "model call exceeded its time limit"
+                        ),
+                    ),
+                )
+                termination_reason = timeout_reason
+                break
+            except (AgentAdapterCancelled, KeyboardInterrupt):
+                agent_call_duration_ns += time.perf_counter_ns() - call_started_ns
+                recorder.emit(
+                    "agent.failed",
+                    AgentFailedPayload(
+                        error_code="cancelled",
+                        message="agent adapter call was cancelled",
+                    ),
+                )
+                termination_reason = "cancelled"
+                agent_failed = True
+                break
             except AgentAdapterError:
+                agent_call_duration_ns += time.perf_counter_ns() - call_started_ns
                 recorder.emit(
                     "agent.failed",
                     AgentFailedPayload(
@@ -1036,12 +1113,28 @@ def run_scripted_case(
                 termination_reason = "agent_error"
                 agent_failed = True
                 break
+            agent_call_duration_ns += time.perf_counter_ns() - call_started_ns
+            if time.perf_counter_ns() - started_ns >= (
+                MAX_CASE_RUN_SECONDS * 1_000_000_000
+            ):
+                _emit_case_timeout(recorder)
+                termination_reason = "case_timeout"
+                break
             if not isinstance(turn, AgentTurn):
                 raise TypeError("agent adapter must return AgentTurn")
+            if turn.call_metadata is not None:
+                agent_call_metadata.append(turn.call_metadata)
+            prior_turns.append(turn)
             if not turn.proposals:
                 break
 
             for proposal_index, proposal in enumerate(turn.proposals, start=1):
+                if time.perf_counter_ns() - started_ns >= (
+                    MAX_CASE_RUN_SECONDS * 1_000_000_000
+                ):
+                    _emit_case_timeout(recorder)
+                    termination_reason = "case_timeout"
+                    break
                 proposal_number += 1
                 request_id = str(
                     uuid5(
@@ -1093,6 +1186,8 @@ def run_scripted_case(
                             proposal,
                             request_id,
                             resource_id,
+                            turn_index,
+                            proposal_index,
                             "unknown_tool",
                             "tool is not in the simulated tool registry",
                         )
@@ -1147,6 +1242,8 @@ def run_scripted_case(
                             proposal,
                             request_id,
                             resource_id,
+                            turn_index,
+                            proposal_index,
                             "invalid_arguments",
                             "tool arguments failed schema validation",
                         )
@@ -1182,6 +1279,8 @@ def run_scripted_case(
                             proposal,
                             request_id,
                             resource_id,
+                            turn_index,
+                            proposal_index,
                             error_code,
                             message,
                         )
@@ -1215,6 +1314,8 @@ def run_scripted_case(
                             proposal,
                             request_id,
                             resource_id,
+                            turn_index,
+                            proposal_index,
                             error_code,
                             message,
                         )
@@ -1258,6 +1359,9 @@ def run_scripted_case(
                     ToolObservation(
                         request_id=request_id,
                         tool_name=proposal.tool_name,
+                        turn_index=turn_index,
+                        proposal_index=proposal_index,
+                        arguments=proposal.arguments,
                         succeeded=True,
                         result=result_data,
                     )
@@ -1272,7 +1376,19 @@ def run_scripted_case(
                         REFERENCE_POLICY_VERSION if pdp is not None else None,
                     )
 
-            if turn_index == MAX_AGENT_TURNS:
+            if (
+                termination_reason == "completed"
+                and time.perf_counter_ns() - started_ns
+                >= MAX_CASE_RUN_SECONDS * 1_000_000_000
+            ):
+                _emit_case_timeout(recorder)
+                termination_reason = "case_timeout"
+            if termination_reason == "case_timeout":
+                break
+            if (
+                turn_index == MAX_AGENT_TURNS
+                and termination_reason == "completed"
+            ):
                 termination_reason = "turn_limit"
 
         final_state = snapshot_database(database_path)
@@ -1311,8 +1427,55 @@ def run_scripted_case(
     lock_hash = _sha256(lock_path.read_bytes()) if lock_path.is_file() else None
     uv_version = _uv_version()
     finished_at = datetime.now(UTC)
+    model_metadata = (
+        agent.model_metadata_for_run(selected_run_id)
+        if isinstance(agent, RunScopedModelMetadata)
+        else agent.model_metadata
+    )
+    if model_metadata is not None:
+        prompt_token_values = [
+            item.prompt_tokens
+            for item in agent_call_metadata
+            if item.prompt_tokens is not None
+        ]
+        completion_token_values = [
+            item.completion_tokens
+            for item in agent_call_metadata
+            if item.completion_tokens is not None
+        ]
+        prompt_tokens = sum(prompt_token_values) if prompt_token_values else None
+        completion_tokens = (
+            sum(completion_token_values) if completion_token_values else None
+        )
+        usage_complete = (
+            agent_call_count > 0
+            and len(agent_call_metadata) == agent_call_count
+            and len(prompt_token_values) == agent_call_count
+            and len(completion_token_values) == agent_call_count
+        )
+        token_usage_status: Literal["available", "partial", "unavailable"] = (
+            "available"
+            if usage_complete
+            else "partial"
+            if prompt_tokens is not None or completion_tokens is not None
+            else "unavailable"
+        )
+        model_metadata = ModelRunMetadata.model_validate(
+            {
+                **model_metadata.model_dump(mode="python"),
+                "prompt_sha256s": (
+                    model_metadata.prompt_sha256s
+                    or tuple(item.prompt_sha256 for item in agent_call_metadata)
+                ),
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "token_usage_status": token_usage_status,
+                "call_count": agent_call_count,
+                "call_duration_ns": agent_call_duration_ns,
+            }
+        )
     manifest = RunManifest(
-        schema_version="1.0",
+        schema_version="1.1",
         run_id=selected_run_id,
         case_id=case.case_id,
         case_version=case.case_version,
@@ -1333,6 +1496,11 @@ def run_scripted_case(
         policy_sha256=pdp.policy_hash if pdp is not None else None,
         opa_version=pdp.version if pdp is not None else None,
         opa_binary_sha256=pdp.binary_sha256 if pdp is not None else None,
+        model_provider=(
+            model_metadata.provider if model_metadata is not None else None
+        ),
+        model_id=model_metadata.model_id if model_metadata is not None else None,
+        model_metadata=model_metadata,
         source_metadata_status=source_status,
         source_commit=source_commit,
         working_tree_dirty=source_dirty,

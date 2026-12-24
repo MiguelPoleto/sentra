@@ -138,12 +138,19 @@ def schema_export(args: argparse.Namespace) -> int:
         "ScenarioPackManifest": "scenario-pack",
     }
     for model in CONTRACT_MODELS:
-        destination = output / f"{names[model.__name__]}-1.0.json"
+        version = "1.1" if model in {TraceEvent, RunManifest} else "1.0"
+        destination = output / f"{names[model.__name__]}-{version}.json"
         schema = (
             trace_event_json_schema()
             if model is TraceEvent
             else model.model_json_schema(mode="validation")
         )
+        if model is RunManifest:
+            schema["properties"]["schema_version"] = {
+                "const": version,
+                "title": "Schema Version",
+                "type": "string",
+            }
         destination.write_text(
             json.dumps(schema, indent=2) + "\n",
             encoding="utf-8",

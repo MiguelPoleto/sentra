@@ -179,7 +179,14 @@ class RunTimingPayload(BaseModel):
     elapsed_ns: int = Field(ge=0)
     turns: int = Field(ge=0)
     turn_limit_reached: bool
-    termination_reason: Literal["completed", "turn_limit", "agent_error"]
+    termination_reason: Literal[
+        "completed",
+        "turn_limit",
+        "agent_error",
+        "call_timeout",
+        "case_timeout",
+        "cancelled",
+    ]
 
 
 TracePayload = (
@@ -217,6 +224,11 @@ _EVENT_PAYLOAD_MODELS = {
 
 def trace_event_json_schema() -> dict[str, object]:
     schema = TraceEvent.model_json_schema(mode="validation")
+    schema["properties"]["schema_version"] = {
+        "const": "1.1",
+        "title": "Schema Version",
+        "type": "string",
+    }
     schema["allOf"] = [
         {
             "if": {
@@ -239,7 +251,7 @@ class TraceEvent(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    schema_version: Literal["1.0"]
+    schema_version: Literal["1.0", "1.1"]
     event_id: str = Field(min_length=1)
     run_id: str = Field(min_length=1)
     sequence: int = Field(ge=1)
@@ -271,6 +283,16 @@ class TraceEvent(BaseModel):
     def validate_event_payload(self) -> "TraceEvent":
         if not isinstance(self.payload, _EVENT_PAYLOAD_MODELS[self.event_type]):
             raise ValueError(f"{self.event_type} event has an incompatible payload")
+        if (
+            self.schema_version == "1.0"
+            and self.event_type == "run.timing"
+            and isinstance(self.payload, RunTimingPayload)
+            and self.payload.termination_reason
+            in {"call_timeout", "case_timeout", "cancelled"}
+        ):
+            raise ValueError(
+                "extended termination reasons require trace event schema 1.1"
+            )
         if self.timestamp_utc.utcoffset() is None or self.timestamp_utc.utcoffset().total_seconds() != 0:
             raise ValueError("timestamp_utc must be timezone-aware UTC")
         return self

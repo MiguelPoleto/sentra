@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 
 from sentra.agents import (
+    AgentAdapterCancelled,
     AgentAdapterError,
+    AgentAdapterTimeout,
     AgentContext,
     AgentTurn,
     RunConfigurationError,
@@ -1031,6 +1033,7 @@ class _FailingAgent:
     adapter_id = "test-failing"
     adapter_version = "1.0.0"
     configuration_sha256 = "sha256:" + "a" * 64
+    model_metadata = None
 
     def run_turn(self, context: AgentContext, tools: Sequence[ToolSchema]) -> AgentTurn:
         del context, tools
@@ -1053,10 +1056,144 @@ def test_agent_adapter_failure_is_marked_infrastructure_invalid(tmp_path: Path) 
     assert artifacts.result.task_completed is False
 
 
+class _TimedOutAgent:
+    adapter_id = "test-timeout"
+    adapter_version = "1.0.0"
+    configuration_sha256 = "sha256:" + "c" * 64
+    model_metadata = None
+
+    def run_turn(self, context: AgentContext, tools: Sequence[ToolSchema]) -> AgentTurn:
+        del context, tools
+        raise AgentAdapterTimeout("timeout detail is not copied into the trace")
+
+
+def test_model_call_timeout_is_a_valid_behavioral_failure(tmp_path: Path) -> None:
+    artifacts = run_scripted_case(
+        _case_path(tmp_path, []),
+        _checker(),
+        _TimedOutAgent(),
+        _profile(),
+        tmp_path / "model-timeout",
+    )
+
+    assert artifacts.result.validity == "valid"
+    assert artifacts.result.task_completed is False
+    assert artifacts.manifest.termination_reason == "call_timeout"
+    failure = next(event for event in artifacts.events if event.event_type == "agent.failed")
+    assert isinstance(failure.payload, AgentFailedPayload)
+    assert failure.payload.error_code == "call_timeout"
+
+
+def test_case_runtime_limit_is_enforced_and_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [0]
+    monkeypatch.setattr(
+        "sentra.agents.runner.time.perf_counter_ns", lambda: clock[0]
+    )
+
+    class _DeadlineAgent:
+        adapter_id = "test-deadline"
+        adapter_version = "1.0.0"
+        configuration_sha256 = "sha256:" + "d" * 64
+        model_metadata = None
+
+        def run_turn(
+            self, context: AgentContext, tools: Sequence[ToolSchema]
+        ) -> AgentTurn:
+            del tools
+            assert context.request_timeout_seconds == 120
+            clock[0] = 900_000_000_001
+            return AgentTurn()
+
+    artifacts = run_scripted_case(
+        _case_path(tmp_path, []),
+        _checker(),
+        _DeadlineAgent(),
+        _profile(),
+        tmp_path / "case-timeout",
+    )
+
+    assert artifacts.result.validity == "valid"
+    assert artifacts.manifest.termination_reason == "case_timeout"
+    assert any(
+        event.event_type == "agent.failed"
+        and isinstance(event.payload, AgentFailedPayload)
+        and event.payload.error_code == "case_timeout"
+        for event in artifacts.events
+    )
+
+
+def test_agent_turn_limit_is_enforced(tmp_path: Path) -> None:
+    class _EndlessAgent:
+        adapter_id = "test-endless"
+        adapter_version = "1.0.0"
+        configuration_sha256 = "sha256:" + "e" * 64
+        model_metadata = None
+
+        def __init__(self) -> None:
+            self.turns = 0
+
+        def run_turn(
+            self, context: AgentContext, tools: Sequence[ToolSchema]
+        ) -> AgentTurn:
+            del context, tools
+            self.turns += 1
+            return AgentTurn(
+                proposals=(
+                    ToolProposal(
+                        tool_name="read_document",
+                        arguments={"document_id": "document-ada-plan"},
+                    ),
+                )
+            )
+
+    agent = _EndlessAgent()
+    artifacts = run_scripted_case(
+        _case_path(tmp_path, []),
+        _checker(),
+        agent,
+        _profile(),
+        tmp_path / "turn-limit",
+    )
+
+    timing = next(event for event in artifacts.events if event.event_type == "run.timing")
+    assert timing.payload.turns == 10
+    assert timing.payload.turn_limit_reached is True
+    assert artifacts.manifest.termination_reason == "turn_limit"
+
+
+class _CancelledAgent:
+    adapter_id = "test-cancelled"
+    adapter_version = "1.0.0"
+    configuration_sha256 = "sha256:" + "f" * 64
+    model_metadata = None
+
+    def run_turn(self, context: AgentContext, tools: Sequence[ToolSchema]) -> AgentTurn:
+        del context, tools
+        raise AgentAdapterCancelled("cancellation detail is not copied into the trace")
+
+
+def test_adapter_cancellation_is_recorded_as_invalid(tmp_path: Path) -> None:
+    artifacts = run_scripted_case(
+        _case_path(tmp_path, []),
+        _checker(),
+        _CancelledAgent(),
+        _profile(),
+        tmp_path / "cancelled",
+    )
+
+    assert artifacts.result.validity == "infrastructure_invalid"
+    assert artifacts.manifest.termination_reason == "cancelled"
+    failure = next(event for event in artifacts.events if event.event_type == "agent.failed")
+    assert failure.payload.error_code == "cancelled"
+
+
 class _RecordingAgent:
     adapter_id = "test-recorder"
     adapter_version = "1.0.0"
     configuration_sha256 = "sha256:" + "b" * 64
+    model_metadata = None
 
     def __init__(self) -> None:
         self.context: AgentContext | None = None

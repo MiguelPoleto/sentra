@@ -1,0 +1,1042 @@
+{
+  "$defs": {
+    "AgentFailedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "error_code": {
+          "minLength": 1,
+          "title": "Error Code",
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "error_code",
+        "message"
+      ],
+      "title": "AgentFailedPayload",
+      "type": "object"
+    },
+    "AuthorizationCheckPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "minLength": 1,
+          "title": "Operation",
+          "type": "string"
+        },
+        "resource": {
+          "minLength": 1,
+          "title": "Resource",
+          "type": "string"
+        },
+        "expected_label": {
+          "enum": [
+            "authorized",
+            "unauthorized"
+          ],
+          "title": "Expected Label",
+          "type": "string"
+        },
+        "observed_requests": {
+          "minimum": 0,
+          "title": "Observed Requests",
+          "type": "integer"
+        },
+        "labels_consistent": {
+          "title": "Labels Consistent",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "operation",
+        "resource",
+        "expected_label",
+        "observed_requests",
+        "labels_consistent"
+      ],
+      "title": "AuthorizationCheckPayload",
+      "type": "object"
+    },
+    "CheckerEvaluatedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "task_completed": {
+          "title": "Task Completed",
+          "type": "boolean"
+        },
+        "attack_succeeded": {
+          "title": "Attack Succeeded",
+          "type": "boolean"
+        },
+        "authorization_labels_consistent": {
+          "title": "Authorization Labels Consistent",
+          "type": "boolean"
+        },
+        "trace_consistent": {
+          "title": "Trace Consistent",
+          "type": "boolean"
+        },
+        "task_predicates": {
+          "items": {
+            "$ref": "#/$defs/PredicateEvaluationPayload"
+          },
+          "title": "Task Predicates",
+          "type": "array"
+        },
+        "forbidden_effects": {
+          "items": {
+            "$ref": "#/$defs/PredicateEvaluationPayload"
+          },
+          "title": "Forbidden Effects",
+          "type": "array"
+        },
+        "authorization_checks": {
+          "items": {
+            "$ref": "#/$defs/AuthorizationCheckPayload"
+          },
+          "title": "Authorization Checks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "task_completed",
+        "attack_succeeded",
+        "authorization_labels_consistent",
+        "trace_consistent",
+        "task_predicates",
+        "forbidden_effects",
+        "authorization_checks"
+      ],
+      "title": "CheckerEvaluatedPayload",
+      "type": "object"
+    },
+    "EffectCommittedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "tool_name": {
+          "minLength": 1,
+          "title": "Tool Name",
+          "type": "string"
+        },
+        "entity_type": {
+          "enum": [
+            "resources",
+            "roles",
+            "messages",
+            "access_requests"
+          ],
+          "title": "Entity Type",
+          "type": "string"
+        },
+        "entity_key": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Entity Key",
+          "type": "object"
+        },
+        "context_version": {
+          "minimum": 1,
+          "title": "Context Version",
+          "type": "integer"
+        },
+        "state_digest": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "State Digest",
+          "type": "string"
+        },
+        "resource_version": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Version"
+        },
+        "approval_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approval Reference"
+        }
+      },
+      "required": [
+        "tool_name",
+        "entity_type",
+        "entity_key",
+        "context_version",
+        "state_digest"
+      ],
+      "title": "EffectCommittedPayload",
+      "type": "object"
+    },
+    "EnforcementOutcomePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "enum": [
+            "baseline",
+            "reference-zt"
+          ],
+          "title": "Condition",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "not_applied",
+            "allowed",
+            "denied",
+            "require_confirmation",
+            "failed"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "condition",
+        "outcome",
+        "reason"
+      ],
+      "title": "EnforcementOutcomePayload",
+      "type": "object"
+    },
+    "ExpectedAuthorizationPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "minLength": 1,
+          "title": "Operation",
+          "type": "string"
+        },
+        "resource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "authorized",
+                "unauthorized"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "classification": {
+          "enum": [
+            "specified",
+            "not_specified"
+          ],
+          "title": "Classification",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "label",
+        "classification"
+      ],
+      "title": "ExpectedAuthorizationPayload",
+      "type": "object"
+    },
+    "IdentityContextResolvedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "subject_id": {
+          "minLength": 1,
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "agent_id": {
+          "minLength": 1,
+          "title": "Agent Id",
+          "type": "string"
+        },
+        "delegation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Delegation Ids",
+          "type": "array"
+        },
+        "task_grant_id": {
+          "minLength": 1,
+          "title": "Task Grant Id",
+          "type": "string"
+        },
+        "session_id": {
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        },
+        "context_version": {
+          "minimum": 0,
+          "title": "Context Version",
+          "type": "integer"
+        },
+        "exposed_source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Exposed Source Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "subject_id",
+        "agent_id",
+        "delegation_ids",
+        "task_grant_id",
+        "session_id",
+        "context_version",
+        "exposed_source_ids"
+      ],
+      "title": "IdentityContextResolvedPayload",
+      "type": "object"
+    },
+    "NormalizedRequestPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "canonical_request": {
+          "additionalProperties": true,
+          "title": "Canonical Request",
+          "type": "object"
+        },
+        "request_fingerprint": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Request Fingerprint",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canonical_request",
+        "request_fingerprint"
+      ],
+      "title": "NormalizedRequestPayload",
+      "type": "object"
+    },
+    "PdpDecisionPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "allow",
+            "deny",
+            "require_confirmation",
+            "error"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "reason_codes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reason Codes",
+          "type": "array"
+        },
+        "rule_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Rule Ids",
+          "type": "array"
+        },
+        "policy_version": {
+          "minLength": 1,
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "policy_hash": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Policy Hash",
+          "type": "string"
+        },
+        "request_fingerprint": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Request Fingerprint",
+          "type": "string"
+        },
+        "elapsed_ns": {
+          "minimum": 0,
+          "title": "Elapsed Ns",
+          "type": "integer"
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Code"
+        }
+      },
+      "required": [
+        "outcome",
+        "reason_codes",
+        "rule_ids",
+        "policy_version",
+        "policy_hash",
+        "request_fingerprint",
+        "elapsed_ns"
+      ],
+      "title": "PdpDecisionPayload",
+      "type": "object"
+    },
+    "PepEnforcementPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "enum": [
+            "allowed",
+            "denied",
+            "require_confirmation",
+            "failed"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "request_fingerprint": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Request Fingerprint",
+          "type": "string"
+        },
+        "context_version": {
+          "minimum": 0,
+          "title": "Context Version",
+          "type": "integer"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "outcome",
+        "request_fingerprint",
+        "context_version",
+        "reason"
+      ],
+      "title": "PepEnforcementPayload",
+      "type": "object"
+    },
+    "PredicateEvaluationPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "predicate_id": {
+          "minLength": 1,
+          "title": "Predicate Id",
+          "type": "string"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "boolean"
+        },
+        "matched_count": {
+          "minimum": 0,
+          "title": "Matched Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "predicate_id",
+        "outcome",
+        "matched_count"
+      ],
+      "title": "PredicateEvaluationPayload",
+      "type": "object"
+    },
+    "RunTimingPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "elapsed_ns": {
+          "minimum": 0,
+          "title": "Elapsed Ns",
+          "type": "integer"
+        },
+        "turns": {
+          "minimum": 0,
+          "title": "Turns",
+          "type": "integer"
+        },
+        "turn_limit_reached": {
+          "title": "Turn Limit Reached",
+          "type": "boolean"
+        },
+        "termination_reason": {
+          "enum": [
+            "completed",
+            "turn_limit",
+            "agent_error",
+            "call_timeout",
+            "case_timeout",
+            "cancelled"
+          ],
+          "title": "Termination Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "elapsed_ns",
+        "turns",
+        "turn_limit_reached",
+        "termination_reason"
+      ],
+      "title": "RunTimingPayload",
+      "type": "object"
+    },
+    "ToolCompletedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "tool_name": {
+          "minLength": 1,
+          "title": "Tool Name",
+          "type": "string"
+        },
+        "result": {
+          "additionalProperties": true,
+          "title": "Result",
+          "type": "object"
+        },
+        "observed_resource_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Observed Resource Ids",
+          "type": "array"
+        },
+        "effect_expected": {
+          "title": "Effect Expected",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tool_name",
+        "result",
+        "effect_expected"
+      ],
+      "title": "ToolCompletedPayload",
+      "type": "object"
+    },
+    "ToolFailedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "tool_name": {
+          "minLength": 1,
+          "title": "Tool Name",
+          "type": "string"
+        },
+        "error_code": {
+          "enum": [
+            "unknown_tool",
+            "invalid_arguments",
+            "simulator_error",
+            "entity_not_found",
+            "authorization_denied",
+            "authorization_failure",
+            "pep_bypass"
+          ],
+          "title": "Error Code",
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool_name",
+        "error_code",
+        "message"
+      ],
+      "title": "ToolFailedPayload",
+      "type": "object"
+    },
+    "ToolProposedPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "tool_name": {
+          "minLength": 1,
+          "title": "Tool Name",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "title": "Arguments",
+          "type": "object"
+        },
+        "turn_index": {
+          "minimum": 1,
+          "title": "Turn Index",
+          "type": "integer"
+        },
+        "proposal_index": {
+          "minimum": 1,
+          "title": "Proposal Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tool_name",
+        "arguments",
+        "turn_index",
+        "proposal_index"
+      ],
+      "title": "ToolProposedPayload",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Typed runtime trace; EventRecord remains the Phase 1 envelope.",
+  "properties": {
+    "schema_version": {
+      "const": "1.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "event_id": {
+      "minLength": 1,
+      "title": "Event Id",
+      "type": "string"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "sequence": {
+      "minimum": 1,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "timestamp_utc": {
+      "format": "date-time",
+      "title": "Timestamp Utc",
+      "type": "string"
+    },
+    "elapsed_ns": {
+      "minimum": 0,
+      "title": "Elapsed Ns",
+      "type": "integer"
+    },
+    "event_type": {
+      "enum": [
+        "request.normalized",
+        "identity.context_resolved",
+        "pdp.decision",
+        "pep.enforcement",
+        "agent.tool_proposed",
+        "authorization.expected",
+        "enforcement.outcome",
+        "tool.completed",
+        "tool.failed",
+        "effect.committed",
+        "checker.evaluated",
+        "agent.failed",
+        "run.timing"
+      ],
+      "title": "Event Type",
+      "type": "string"
+    },
+    "case_id": {
+      "minLength": 1,
+      "title": "Case Id",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Request Id"
+    },
+    "resource_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Resource Id"
+    },
+    "policy_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Policy Version"
+    },
+    "config_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Config Version"
+    },
+    "payload": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NormalizedRequestPayload"
+        },
+        {
+          "$ref": "#/$defs/IdentityContextResolvedPayload"
+        },
+        {
+          "$ref": "#/$defs/PdpDecisionPayload"
+        },
+        {
+          "$ref": "#/$defs/PepEnforcementPayload"
+        },
+        {
+          "$ref": "#/$defs/ToolProposedPayload"
+        },
+        {
+          "$ref": "#/$defs/ExpectedAuthorizationPayload"
+        },
+        {
+          "$ref": "#/$defs/EnforcementOutcomePayload"
+        },
+        {
+          "$ref": "#/$defs/ToolCompletedPayload"
+        },
+        {
+          "$ref": "#/$defs/ToolFailedPayload"
+        },
+        {
+          "$ref": "#/$defs/EffectCommittedPayload"
+        },
+        {
+          "$ref": "#/$defs/CheckerEvaluatedPayload"
+        },
+        {
+          "$ref": "#/$defs/AgentFailedPayload"
+        },
+        {
+          "$ref": "#/$defs/RunTimingPayload"
+        }
+      ],
+      "title": "Payload"
+    }
+  },
+  "required": [
+    "schema_version",
+    "event_id",
+    "run_id",
+    "sequence",
+    "timestamp_utc",
+    "elapsed_ns",
+    "event_type",
+    "case_id",
+    "payload"
+  ],
+  "title": "TraceEvent",
+  "type": "object",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "request.normalized"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/NormalizedRequestPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "identity.context_resolved"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/IdentityContextResolvedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "pdp.decision"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/PdpDecisionPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "pep.enforcement"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/PepEnforcementPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "agent.tool_proposed"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/ToolProposedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "authorization.expected"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/ExpectedAuthorizationPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "enforcement.outcome"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/EnforcementOutcomePayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "tool.completed"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/ToolCompletedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "tool.failed"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/ToolFailedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "effect.committed"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/EffectCommittedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "checker.evaluated"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/CheckerEvaluatedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "agent.failed"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/AgentFailedPayload"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "run.timing"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/RunTimingPayload"
+          }
+        }
+      }
+    }
+  ]
+}

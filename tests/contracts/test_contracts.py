@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from sentra.contracts.case import CaseRecord
 from sentra.contracts.decision import PolicyDecision
 from sentra.contracts.event import (
+    RunTimingPayload,
     ToolProposedPayload,
     TraceEvent,
     trace_event_json_schema,
@@ -165,6 +166,7 @@ def test_trace_event_schema_binds_event_kind_to_typed_payload() -> None:
     assert constraints["agent.tool_proposed"] == "#/$defs/ToolProposedPayload"
     assert constraints["effect.committed"] == "#/$defs/EffectCommittedPayload"
     assert len(constraints) == 13
+    assert schema["properties"]["schema_version"]["const"] == "1.1"
 
 
 def test_trace_event_rejects_a_payload_for_the_wrong_event_type() -> None:
@@ -183,5 +185,25 @@ def test_trace_event_rejects_a_payload_for_the_wrong_event_type() -> None:
                 arguments={"document_id": "synthetic-document"},
                 turn_index=1,
                 proposal_index=1,
+            ),
+        )
+
+
+def test_legacy_trace_schema_rejects_phase_six_termination_reasons() -> None:
+    with pytest.raises(ValidationError, match="require trace event schema 1.1"):
+        TraceEvent(
+            schema_version="1.0",
+            event_id="event-1",
+            run_id="run-1",
+            sequence=1,
+            timestamp_utc=datetime.now(UTC),
+            elapsed_ns=0,
+            event_type="run.timing",
+            case_id="case-1",
+            payload=RunTimingPayload(
+                elapsed_ns=0,
+                turns=1,
+                turn_limit_reached=False,
+                termination_reason="call_timeout",
             ),
         )
