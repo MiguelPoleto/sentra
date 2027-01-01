@@ -69,7 +69,7 @@ uv build --no-sources --out-dir "$scratch/dist"
   download checksums and runner architecture. Run `actionlint .github/workflows/quality.yml`
   locally. A pending or missing check needs diagnosis before changing required contexts.
 
-## GitHub protection handoff
+## GitHub protection handoff (historical plan)
 
 On 2027-01-01, `Protect main` (ruleset `30273610`) was active on the default branch,
 with deletion and non-fast-forward updates blocked, PR and conversation resolution required,
@@ -86,7 +86,7 @@ No settings were changed.
    See [GitHub required status checks](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets).
 3. On a controlled PR, verify a deliberate failing assertion prevents merging. Restore it,
    verify the latest green revision clears the check requirement and record the PR, SHAs,
-   runs and ruleset readback. Do not merge broken code. These hosted steps remain open.
+   runs and ruleset readback. Do not merge broken code. Hosted results are recorded below.
 
 ## Local review evidence, 2027-01-01
 
@@ -107,4 +107,18 @@ isolated sparse clone with the candidate files overlaid, fresh home and empty uv
 downloaded checksum-verified uv and OPA, and system CPython 3.14.4.
 `bash -n scripts/quality.sh`, actionlint 1.7.12 and `git diff --check` passed.
 Disposable negative checks rejected a substituted OPA before execution and a modified
-historical manifest snapshot. Hosted setup and ruleset enforcement remain unverified.
+historical manifest snapshot. Hosted verification followed this local checkpoint.
+
+## Hosted enforcement verified on 2027-01-01
+
+[PR #8](https://github.com/MiguelPoleto/sentra/pull/8) targeted `main` at `7ff0279baa8f369c99bf0203e99060d17debcc78`. Workflow `SENTRA CI` reported `SENTRA quality` through GitHub Actions (`github-actions`, app ID `15368`).
+
+| PR head SHA | Hosted evidence | Outcome |
+| --- | --- | --- |
+| `0f27179764cc08c6cadd3e30e80eeb438541cdaa` | [Original job](https://github.com/MiguelPoleto/sentra/actions/runs/53208575423/job/164771879742) and [rerun](https://github.com/MiguelPoleto/sentra/actions/runs/53208575423/job/164772191820) | Both passed before enforcement |
+| `2230253315a07a447f69d8788533d0377884c6ee` | [Temporary assertion](https://github.com/MiguelPoleto/sentra/actions/runs/53208792680/job/164772568652) | 1 intentional failure, 149 passed. Required check failed and GitHub reported `BLOCKED` |
+| `3eb6ce77afb0f2e22fb6fe296ca111f2c3c9c35e` | [Restored tree](https://github.com/MiguelPoleto/sentra/actions/runs/53208900958/job/164772914130) | Required check passed and GitHub reported `CLEAN` |
+
+[Protect main](https://github.com/MiguelPoleto/sentra/rules/30273610) is active on the default branch. Ruleset `30273610` version `65537991` requires only `SENTRA quality` from app `15368`. Strict up-to-date mode is off. Deletion and non-fast-forward protections, PR requirement, squash-only merging, zero required approvals, conversation resolution and empty bypass list were preserved. The original and restored Git trees both resolve to `90f6e81c19a23b39a41795e79391399ab5fe7d64`.
+
+The restored run passed 149 Python tests and 28/28 Rego tests using OPA 1.23.3, validated 30 main and 8 separate development cases, and passed lock, schema, sdist, wheel and installed CLI checks. The owner authorized two test revisions on PR #8. The temporary test was removed. GitHub reported a conflict-free branch throughout the controlled failure and recovery. The failing check blocked merging and the corrected revision remained blocked while pending, then cleared. No merge was attempted. PR #8 remains open. No model inference or study execution occurred.

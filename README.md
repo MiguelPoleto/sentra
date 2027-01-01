@@ -39,7 +39,7 @@ bash scripts/quality.sh
 Phase 8 adds [CI and contributor checks](docs/quality.md) and a
 [provider extension guide](docs/provider-extensions.md). The full gate provisions pinned OPA on
 Linux x86-64 and uses synthetic fixtures and mocks. It needs no model installation or API key.
-GitHub enforcement remains pending the first published PR check.
+The active `Protect main` ruleset requires `SENTRA quality` from GitHub Actions.
 
 ## Phase 1 CLI
 
