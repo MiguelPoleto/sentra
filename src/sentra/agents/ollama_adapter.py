@@ -303,6 +303,7 @@ class OllamaQwen3Agent:
     ) -> ModelRunMetadata:
         return ModelRunMetadata(
             provider="ollama-local",
+            terms_reference="https://huggingface.co/Qwen/Qwen3-4B",
             model_id=MODEL_ID,
             revision=(
                 f"sha256:{self._model_revision}"

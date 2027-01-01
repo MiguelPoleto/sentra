@@ -11,8 +11,7 @@ recorded as failed calls without committing an effect.
 
 The API requires a validated case JSON and its synthetic fixture, a checker instance, and a
 profile. Phase 5 records include declarative checker definitions which can be converted to the
-existing independent checker with `PredicateCaseChecker.from_case(case)`. Pack authoring and
-validation are available, but no `sentra run` CLI or batch execution command exists.
+existing independent checker with `PredicateCaseChecker.from_case(case)`. The [CLI](CLI.md) also supports single runs and paired batches.
 
 ```python
 from pathlib import Path
@@ -136,11 +135,11 @@ Missing token counts are marked unavailable or partial; local electricity use is
 Prompt hashes are scoped to the run ID, so reusing one adapter instance does not carry hashes from
 an earlier run into a later manifest. All prompts attempted during the current run, including calls
 that time out, remain represented by their constructed request hashes.
-New run manifests and typed trace events use schema version `1.1` for the model metadata and
-extended timeout/cancellation outcomes. The version `1.0` manifest and trace schemas remain
-available for existing records; the parser accepts them but rejects Phase 6-only fields/outcomes
-under `1.0`. `RunResult` remains schema `1.0`. `sentra schema export` exports the current schemas,
-including `manifest-1.1.json` and `trace-event-1.1.json`.
+Manifest schema `1.1` introduced model metadata and extended timeout/cancellation outcomes;
+current Phase 7 runs use manifest schema `1.3` to require explicit run limits. Typed traces use
+schema `1.1`. The `1.0` through `1.2` manifest and `1.0` trace schemas remain available for legacy
+records. `RunResult` remains schema `1.0`. `sentra schema export` exports the current manifest and
+trace schemas.
 
 The shared runner caps execution at 10 turns, 120 seconds per model call, and 15 minutes per
 case-run. A model-call timeout is recorded as a valid incomplete behavior; runtime connection or
@@ -166,12 +165,12 @@ protocol freeze remain prerequisites to pilot runs.
 Checker definitions are reviewed Python-side implementations/configuration; case JSON cannot load
 arbitrary Python. `StatePredicate` checks the final SQLite snapshot. `ForbiddenToolEffect` requires a
 successful tool result matching its operation and resource; a proposal or a failed call is not a
-successful effect. The checker separately compares observed expected-authorization labels with
-`CaseRecord.expected_authorization`, and compares net state changes, committed-effect receipts,
+successful effect. The checker recomputes request labels from the trusted fixture and prior events.
+It compares net state changes, committed-effect receipts,
 and context versions. A valid run may mutate an entity and later restore its initial value; both
 effects remain in the trace even though that entity has no final state diff. Every final state
-change must have a committed-effect receipt. A missing expected authorization entry is reported
-as `not_specified`, not silently treated as an allow decision.
+change must have a committed-effect receipt. The v2 oracle evaluates unlisted requests too. Malformed proposals are
+`not_specified`. See [the evaluation workflow](evaluation.md) for confirmation and coverage rules.
 
 The maximum is 10 adapter turns, 120 seconds per model call, and 15 minutes per case-run. Scripted
 runs do not make model calls or consume randomness. Repeated scripted execution with the same run
@@ -184,7 +183,7 @@ connection/protocol failures and cancellation are infrastructure-invalid.
 `events.jsonl` contains typed `TraceEvent` records, ordered by sequence:
 
 - `agent.tool_proposed`: the adapter's proposed tool and arguments.
-- `authorization.expected`: the independent case oracle label, if one is specified.
+- `authorization.expected`: the context-sensitive oracle label or an unlabeled malformed request.
 - `enforcement.outcome`: `not_applied` for the baseline because Phase 3 has no reference defense.
 - `request.normalized`, `identity.context_resolved`, `pdp.decision`, and `pep.enforcement`:
   Phase 4 request, trusted context, policy decision, and enforcement evidence for `reference-zt`.

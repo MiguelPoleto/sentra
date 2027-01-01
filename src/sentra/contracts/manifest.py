@@ -8,12 +8,24 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .profile import AttackerProfile
 
 
+class RunLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    max_agent_turns: int = Field(gt=0)
+    max_model_call_seconds: int = Field(gt=0)
+    max_case_run_seconds: int = Field(gt=0)
+
+
 class ModelRunMetadata(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     provider: str = Field(min_length=1)
     model_id: str = Field(min_length=1)
     revision: str | None = None
+    selection_date: str | None = None
+    terms_reference: str | None = None
+    price_source: str | None = None
+    price_date: str | None = None
     runtime: str | None = None
     endpoint: str = Field(min_length=1)
     settings: dict[str, str | int | float | bool]
@@ -51,10 +63,19 @@ class ModelRunMetadata(BaseModel):
         return self
 
 
+class RequestAssessment(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    label: Literal["authorized", "unauthorized"] | None
+    reason: str
+    confirmation: Literal["not_required", "absent", "invalid", "valid"] = "not_required"
+    approval_id: str | None = None
+
+
 class RunManifest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    schema_version: Literal["1.0", "1.1"]
+    schema_version: Literal["1.0", "1.1", "1.2", "1.3"]
     run_id: str = Field(min_length=1)
     case_id: str = Field(min_length=1)
     case_version: str = Field(min_length=1)
@@ -83,6 +104,13 @@ class RunManifest(BaseModel):
     model_provider: str | None = None
     model_id: str | None = None
     model_metadata: ModelRunMetadata | None = None
+    run_limits: RunLimits | None = None
+    record_type: Literal["attacked", "benign_control", "negative_control"] | None = None
+    oracle_version: Literal["sentra-request-v2"] | None = None
+    request_assessments: dict[str, RequestAssessment] = Field(default_factory=dict)
+    consumed_approval_ids: tuple[str, ...] = ()
+    model_call_durations_ns: tuple[int, ...] = ()
+    artifact_sha256s: dict[str, str] = Field(default_factory=dict)
     source_metadata_status: Literal["available", "unavailable"]
     source_commit: str | None
     working_tree_dirty: bool | None
@@ -116,6 +144,22 @@ class RunManifest(BaseModel):
             raise ValueError(
                 "model metadata and extended termination reasons require manifest schema 1.1"
             )
+        if self.schema_version in {"1.2", "1.3"} and self.run_limits is None:
+            raise ValueError("manifest schema 1.2+ requires explicit run limits")
+
+        if self.schema_version == "1.3":
+            if self.oracle_version is None or self.retry_attempt > 1:
+                raise ValueError("current runs require oracle v2 and at most one retry")
+            meta = self.model_metadata
+            if (any(ns < 0 for ns in self.model_call_durations_ns)
+                    or len(self.model_call_durations_ns) != (meta.call_count if meta else 0)
+                    or sum(self.model_call_durations_ns) != (meta.call_duration_ns if meta else 0)):
+                raise ValueError("inconsistent per-call timing evidence")
+            if any(self.output_paths.get(name) != filename for name, filename in {
+                "events": "events.jsonl", "effects": "effects.jsonl",
+                "result": "result.json", "manifest": "manifest.json",
+            }.items()):
+                raise ValueError("unexpected run artifact paths")
 
         if self.model_metadata is not None and (
             self.model_provider != self.model_metadata.provider

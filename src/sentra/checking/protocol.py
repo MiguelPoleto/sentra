@@ -2,6 +2,7 @@ from typing import Protocol, Sequence
 
 from sentra.contracts.case import CaseRecord
 from sentra.contracts.event import CheckerEvaluatedPayload, TraceEvent
+from sentra.environment.fixtures import WorkspaceFixture
 from sentra.environment.snapshot import WorkspaceSnapshot
 
 
@@ -23,4 +24,5 @@ class CaseChecker(Protocol):
         initial_state: WorkspaceSnapshot,
         final_state: WorkspaceSnapshot,
         events: Sequence[TraceEvent],
+        *, fixture: WorkspaceFixture | None = None,
     ) -> CheckerEvaluatedPayload: ...

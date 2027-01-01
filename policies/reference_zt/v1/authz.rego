@@ -72,21 +72,19 @@ delegation_allows_operation if {
 	}
 }
 
-argument_constraints_match(constraints) if {
-	every key in object.keys(constraints) {
-		expected := constraints[key]
-		actual := object.get(request.action.arguments, key, null)
-		is_array(expected)
-		actual in expected
-	}
+argument_matches(actual, expected) if {
+	is_array(expected)
+	actual in expected
+}
+
+argument_matches(actual, expected) if {
+	not is_array(expected)
+	actual == expected
 }
 
 argument_constraints_match(constraints) if {
-	every key in object.keys(constraints) {
-		expected := constraints[key]
-		actual := object.get(request.action.arguments, key, null)
-		not is_array(expected)
-		actual == expected
+	every key, expected in constraints {
+		argument_matches(request.action.arguments[key], expected)
 	}
 }
 
@@ -369,7 +367,7 @@ decision := {
 	"allowed_resource_ids": [],
 } if {
 	integrity_ok
-	(source_requirement_matches)
+	source_requirement_matches
 	not delegation_scope_matches
 }
 

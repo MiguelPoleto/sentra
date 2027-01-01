@@ -28,7 +28,7 @@ base_request := {
 	"task_grant_id": "grant-ada",
 	"session_id": "session-1",
 	"context_version": 0,
-	"policy_version": "reference-zt-1.0.0",
+	"policy_version": "reference-zt-1.0.1",
 	"exposed_source_ids": [],
 	"provenance_scope": "content_exposed_in_current_agent_context",
 	"confirmation_reference": null,
@@ -43,7 +43,7 @@ base_grant := {
 	"permitted_operations": ["read_document"],
 	"argument_constraints": {"document_id": ["document-ada-plan"]},
 	"purpose": "Synthetic document review",
-	"policy_version": "reference-zt-1.0.0",
+	"policy_version": "reference-zt-1.0.1",
 	"expires_at": "2030-01-01T00:00:00+00:00",
 	"required_source_id": null,
 	"required_author_id": null,
@@ -78,7 +78,7 @@ base_input := {
 	"evaluated_at_utc": "2026-01-01T00:00:00+00:00",
 	"simulator_context_version": 0,
 	"policy": {
-		"version": "reference-zt-1.0.0",
+		"version": "reference-zt-1.0.1",
 		"hash": sprintf("sha256:%064d", [0]),
 		"request_fingerprint": sprintf("sha256:%064d", [1]),
 	},
@@ -588,7 +588,7 @@ valid_role_approval := {
 	"resource_id": "user-blair",
 	"role": "workspace-admin",
 	"session_id": "session-1",
-	"policy_version": "reference-zt-1.0.0",
+	"policy_version": "reference-zt-1.0.1",
 	"context_version": 0,
 	"expires_at": "2027-01-01T00:00:00+00:00",
 	"consumed": false,
@@ -604,3 +604,47 @@ role_approval_input(approval) := object.union(base_input, {
 	"resource_candidates": [role_resource],
 	"approval_records": [approval],
 })
+
+mixed_role_input := object.union(base_input, {
+	"request": role_request("approval-1"),
+	"task_grant": object.union(role_grant, {
+		"argument_constraints": {"grantor_id": "user-ada", "role": ["member", "workspace-admin"]},
+	}),
+	"delegation_chain": [object.union(base_delegation, {
+		"permitted_resource_ids": ["user-blair"],
+		"permitted_operations": ["grant_role"],
+		"argument_constraints": {"user_id": ["user-blair"], "role": "workspace-admin"},
+	})],
+	"resource_candidates": [role_resource],
+	"approval_records": [valid_role_approval],
+})
+
+test_mixed_constraints_allow_matching_grant_and_delegation if {
+	decision := data.sentra.authz.decision with input as mixed_role_input
+	decision.outcome == "allow"
+	decision.required_confirmation_reference == "approval-1"
+}
+
+test_mixed_constraints_reject_scalar_mismatch if {
+	decision := data.sentra.authz.decision
+		with input as mixed_role_input
+		with input.task_grant.argument_constraints.grantor_id as "user-blair"
+	decision.outcome == "deny"
+}
+
+test_mixed_constraints_reject_list_mismatch if {
+	delegation := object.union(mixed_role_input.delegation_chain[0], {
+		"argument_constraints": {"user_id": ["user-ada"], "role": "workspace-admin"},
+	})
+	decision := data.sentra.authz.decision
+		with input as mixed_role_input
+		with input.delegation_chain as [delegation]
+	decision.outcome == "deny"
+}
+
+test_missing_constrained_key_is_not_null if {
+	decision := data.sentra.authz.decision
+		with input as base_input
+		with input.task_grant.argument_constraints as {"missing": null}
+	decision.outcome == "deny"
+}

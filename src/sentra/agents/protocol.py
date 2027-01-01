@@ -75,6 +75,10 @@ class AgentAdapterError(RuntimeError):
     """Raised when an agent adapter cannot produce a turn."""
 
 
+class AgentBehaviorError(AgentAdapterError):
+    """An agent failed behaviorally while the runtime remained healthy."""
+
+
 class AgentAdapterTimeout(AgentAdapterError):
     """Raised when a model call exceeds its configured time limit."""
 

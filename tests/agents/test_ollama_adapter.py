@@ -622,7 +622,8 @@ def test_runner_records_model_metadata_without_raw_responses_or_secrets(
 
     metadata = artifacts.manifest.model_metadata
     assert metadata is not None
-    assert artifacts.manifest.schema_version == "1.1"
+    assert artifacts.manifest.schema_version == "1.3"
+    assert artifacts.manifest.run_limits is not None
     assert artifacts.manifest.model_provider == "ollama-local"
     assert artifacts.manifest.model_id == "qwen3:4b"
     assert metadata.revision == f"sha256:{MODEL_BLOB_SHA256}"
