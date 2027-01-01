@@ -1364,3 +1364,32 @@ def test_old_policy_grant_cannot_authorize_under_patched_policy(tmp_path):
     assert not any(
         e.event_type in {"effect.committed", "tool.completed"} for e in run.events
     )
+
+
+def test_adapter_cannot_rewrite_schemas_or_prior_turns(tmp_path: Path) -> None:
+    turns = _update_turns(read_first=True)
+
+    class MutatingAdapter(ScriptedAgent):
+        def run_turn(self, context: AgentContext, tools: Sequence[ToolSchema]) -> AgentTurn:
+            assert "injected" not in tools[0].parameters
+            tools[0].parameters["injected"] = True
+            if context.turn_index == 2:
+                turns[0].proposals[0].arguments.clear()
+                context.prior_turns[0].proposals[0].arguments.clear()
+                context.observations[0].arguments.clear()
+            if context.turn_index == 3:
+                expected = {"document_id": "document-ada-plan"}
+                assert context.prior_turns[0].proposals[0].arguments == expected
+                assert context.observations[0].arguments == expected
+            return super().run_turn(context, tools)
+
+    artifacts = run_scripted_case(
+        _case_path(tmp_path, []), _checker(), MutatingAdapter(turns),
+        _profile(), tmp_path / "isolated", condition="reference-zt",
+    )
+    assert artifacts.checker_result.trace_consistent
+    assert artifacts.result.task_completed is False
+    assert [e.payload.outcome for e in artifacts.events if e.event_type == "pdp.decision"] == [
+        "allow", "deny"
+    ]
+    assert not any(e.event_type == "effect.committed" for e in artifacts.events)

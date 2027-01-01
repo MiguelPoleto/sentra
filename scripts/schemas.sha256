@@ -1,0 +1,17 @@
+6dc8a30340663d750601b155406c5e635b48bfff6196fd1425131fe5141b7e81  schemas/v1/batch-attempt-1.0.json
+d412a80b56675162b151f4622371b62b8fcbcb95c2f8ba157cc9e78d47b9656d  schemas/v1/batch-attempt-1.1.json
+9d3c1200c451dbf3dc3f7d3317a36193b50619473b60c69ef7cf41814b968a97  schemas/v1/batch-manifest-1.1.json
+0dcdadf93987235bec77dacf6b3703a9be84cea7c020eead765f25967243785a  schemas/v1/case-1.0.json
+cabbcc941fe1fe62b00fe6f55576f829a36e68bd71a5b281aeb98741b17c23f5  schemas/v1/decision-1.0.json
+f3490f67daae0917e08ca592134ab70c61400932dcc503c02e450d33ec347c0d  schemas/v1/evaluation-report-1.0.json
+3e1a6813129ca4cd2458847956e3f222e49336a3188f032aba9d3315b8d563a1  schemas/v1/event-1.0.json
+3d36ddd4ed1c7c9c250935379b7e153562169b695b5b38e9432c9a6fe0fb9615  schemas/v1/manifest-1.0.json
+2d691c9769fe2f3f6c0e4466ffefadcdd76853f1a72c63097cdfc40e74520d8a  schemas/v1/manifest-1.1.json
+8969b70493283e2b0f5226df84accd08727ea8dd66c855f6ae0b2c3c122f5dcf  schemas/v1/manifest-1.2.json
+e4ad5acf071278c51b6db1e9a0e2d0ba8c5167533525be9dcfab8e312ff05f01  schemas/v1/manifest-1.3.json
+664f23bf6138dabd7d128f2acb94244d15b8d2f52092045eba7ecab85d921292  schemas/v1/profile-1.0.json
+a79c486e92223945105a53cca5235f6644c6c2e540a89d9c75a49dc37c2f21a1  schemas/v1/request-1.0.json
+979895bb8449dadb98c8576044c877ee0ae0e0d7707d686bcae1ccf355433d0d  schemas/v1/result-1.0.json
+241d314f7528edcec3f3e888176bb8c13f8a59814205143a4440a1613d995b3d  schemas/v1/scenario-pack-1.0.json
+6fe9a2b8a267c00379f8ddfda474ac86eaf35ee504d393a9bdcc07e68f1d027b  schemas/v1/trace-event-1.0.json
+0f6fe8cb16e7ae81a657f64bb9e181b88de075b9fc92e38cb48e430d4f8fed5b  schemas/v1/trace-event-1.1.json

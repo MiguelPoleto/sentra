@@ -61,11 +61,17 @@ def _case_files(path: Path) -> list[Path]:
         return []
     cases_dir = path / "cases"
     search_root = cases_dir if cases_dir.is_dir() else path
-    return sorted(
+    candidates = sorted(
         candidate
         for candidate in search_root.rglob("*.json")
         if "fixtures" not in candidate.parts
     )
+    root = search_root.resolve()
+    if not root.is_relative_to(path.resolve()) or any(
+        not candidate.resolve().is_relative_to(root) for candidate in candidates
+    ):
+        raise ScenarioPackError("case paths must remain inside the selected directory")
+    return candidates
 
 
 def cases_validate(args: argparse.Namespace) -> int:
@@ -84,7 +90,11 @@ def cases_validate(args: argparse.Namespace) -> int:
             )
         return 0
 
-    candidates = _case_files(path)
+    try:
+        candidates = _case_files(path)
+    except ScenarioPackError as exc:
+        print(f"INVALID {exc}", file=sys.stderr)
+        return 1
     if not candidates:
         print(f"error: no JSON case files found at {path}", file=sys.stderr)
         return 2
@@ -125,7 +135,11 @@ def cases_validate(args: argparse.Namespace) -> int:
 
 def cases_list(args: argparse.Namespace) -> int:
     path = Path(args.path)
-    candidates = _case_files(path)
+    try:
+        candidates = _case_files(path)
+    except ScenarioPackError as exc:
+        print(f"INVALID {exc}", file=sys.stderr)
+        return 1
     count = 0
     for candidate in candidates:
         try:

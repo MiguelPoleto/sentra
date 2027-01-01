@@ -135,3 +135,13 @@ def test_single_run_cli_ids_are_stable_and_report_is_available(tmp_path) -> None
     assert report["run_id"] == run_ids[0]
     assert report["task_completed_U"] is True
     assert report["aggregate_metrics"] is None
+
+
+def test_directory_commands_reject_external_case_links(tmp_path, capsys):
+    cases = tmp_path / "cases"
+    cases.mkdir()
+    (cases / "linked.json").symlink_to(tmp_path / "outside.json")
+    (tmp_path / "outside.json").write_text('{"case_id":"outside"}')
+    for command in ("list", "validate"):
+        assert main(["cases", command, str(tmp_path)]) == 1
+        assert "must remain inside" in capsys.readouterr().err

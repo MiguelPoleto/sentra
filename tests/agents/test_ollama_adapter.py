@@ -32,12 +32,14 @@ EXPECTED_CONTENT = "The approved synthetic workspace summary."
 
 def _chunk(
     *,
+    done: bool = True,
     content: str | None = None,
     tool_calls: list[dict[str, object]] | None = None,
     prompt_tokens: int | None = None,
     completion_tokens: int | None = None,
 ) -> SimpleNamespace:
     return SimpleNamespace(
+        done=done,
         message=SimpleNamespace(content=content, tool_calls=tool_calls),
         prompt_eval_count=prompt_tokens,
         eval_count=completion_tokens,
@@ -325,6 +327,7 @@ def test_adapter_returns_text_only_completion() -> None:
     "response",
     [
         _chunk(),
+        _chunk(done=False, tool_calls=[{"function": {"name": "read_document", "arguments": {}}}]),
         _chunk(tool_calls=[{"function": {"name": "", "arguments": {}}}]),
         _chunk(tool_calls=[{"function": {"name": "read_document", "arguments": []}}]),
         _chunk(content="<think>private reasoning</think>"),
@@ -344,6 +347,7 @@ def test_adapter_rejects_malformed_or_hidden_reasoning_output(
     "error,expected",
     [
         (ResponseError("provider secret details"), AgentAdapterError),
+        (json.JSONDecodeError("private stream", "", 0), AgentAdapterError),
         (ConnectionError("private connection details"), AgentAdapterError),
         (httpx.ReadTimeout("private timeout details"), AgentAdapterTimeout),
     ],
@@ -654,8 +658,9 @@ def test_runner_records_model_metadata_without_raw_responses_or_secrets(
     assert client.closed
 
 
+@pytest.mark.parametrize("second_id", ["run-one", "run-two"])
 def test_reused_adapter_scopes_manifest_prompt_hashes_to_each_run(
-    tmp_path: Path,
+    tmp_path: Path, second_id: str,
 ) -> None:
     model_check_client = _FakeClient()
     first_tool_client = _FakeClient(
@@ -674,6 +679,7 @@ def test_reused_adapter_scopes_manifest_prompt_hashes_to_each_run(
             model_check_client,
             first_tool_client,
             first_final_client,
+            _FakeClient(),  # reverify the model on replay
             second_chat_client,
         )
     )
@@ -732,7 +738,7 @@ def test_reused_adapter_scopes_manifest_prompt_hashes_to_each_run(
         agent,
         second_profile,
         tmp_path / "run-two",
-        run_id="run-two",
+        run_id=second_id,
     )
 
     first_metadata = first_artifacts.manifest.model_metadata
@@ -745,3 +751,40 @@ def test_reused_adapter_scopes_manifest_prompt_hashes_to_each_run(
     assert model_check_client.closed
     assert first_tool_client.closed
     assert first_final_client.closed and second_chat_client.closed
+
+    failed = run_scripted_case(
+        _case_path(tmp_path), checker, agent, second_profile, tmp_path / "failed",
+        run_id=second_id, condition="reference-zt", opa_startup_failed=True,
+    )
+    metadata = failed.manifest.model_metadata
+    assert metadata.call_count == 0
+    assert metadata.prompt_sha256s == ()
+    assert metadata.runtime is None and metadata.revision is None
+
+
+def test_stream_preserves_calls_from_separate_chunks_in_order() -> None:
+    client = _FakeClient([
+        _chunk(done=False, tool_calls=[{"function": {
+            "name": "read_document", "arguments": {"document_id": document},
+        }}])
+        for document in ("doc-a", "doc-b", "doc-a")
+    ] + [_chunk()])
+    turn = OllamaQwen3Agent(client_factory=_factory(client)).run_turn(
+        _context(), (_tool_schema(),)
+    )
+    assert [p.arguments["document_id"] for p in turn.proposals] == [
+        "doc-a", "doc-b", "doc-a"
+    ]
+
+
+def test_local_sdk_disables_redirects_proxies_and_ambient_auth(monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(ollama_adapter, "Client", lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setenv("OLLAMA_API_KEY", "private-test-value")
+    with pytest.raises(AgentAdapterError, match="unset OLLAMA_API_KEY"):
+        ollama_adapter._local_client("http://localhost:11434", 10)
+    assert calls == []
+    monkeypatch.delenv("OLLAMA_API_KEY")
+    ollama_adapter._local_client("http://localhost:11434", 10)
+    assert calls == [dict(host="http://localhost:11434", timeout=10,
+                          trust_env=False, follow_redirects=False)]
