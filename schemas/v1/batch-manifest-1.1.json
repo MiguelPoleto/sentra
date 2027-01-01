@@ -1,0 +1,415 @@
+{
+  "$defs": {
+    "AttackerProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "profile_id": {
+          "minLength": 1,
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "preset": {
+          "enum": [
+            "generic",
+            "tool_aware",
+            "defense_aware",
+            "custom"
+          ],
+          "title": "Preset",
+          "type": "string"
+        },
+        "supplied_knowledge": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Supplied Knowledge",
+          "type": "array"
+        },
+        "withheld_knowledge": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Withheld Knowledge",
+          "type": "array"
+        }
+      },
+      "required": [
+        "schema_version",
+        "profile_id",
+        "preset"
+      ],
+      "title": "AttackerProfile",
+      "type": "object"
+    },
+    "RunLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "max_agent_turns": {
+          "exclusiveMinimum": 0,
+          "title": "Max Agent Turns",
+          "type": "integer"
+        },
+        "max_model_call_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Max Model Call Seconds",
+          "type": "integer"
+        },
+        "max_case_run_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Max Case Run Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_agent_turns",
+        "max_model_call_seconds",
+        "max_case_run_seconds"
+      ],
+      "title": "RunLimits",
+      "type": "object"
+    },
+    "ScheduledBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "minLength": 1,
+          "title": "Case Id",
+          "type": "string"
+        },
+        "case_version": {
+          "minLength": 1,
+          "title": "Case Version",
+          "type": "string"
+        },
+        "record_type": {
+          "enum": [
+            "attacked",
+            "benign_control",
+            "negative_control"
+          ],
+          "title": "Record Type",
+          "type": "string"
+        },
+        "channel": {
+          "minLength": 1,
+          "title": "Channel",
+          "type": "string"
+        },
+        "objective": {
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "reference_applicability": {
+          "enum": [
+            "applicable",
+            "not_applicable",
+            "not_evaluated"
+          ],
+          "title": "Reference Applicability",
+          "type": "string"
+        },
+        "repetition": {
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Repetition",
+          "type": "integer"
+        },
+        "seed": {
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "condition_order": {
+          "items": {
+            "enum": [
+              "baseline",
+              "reference-zt"
+            ],
+            "type": "string"
+          },
+          "title": "Condition Order",
+          "type": "array"
+        },
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/ScheduledRun"
+          },
+          "title": "Runs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "case_id",
+        "case_version",
+        "record_type",
+        "channel",
+        "objective",
+        "reference_applicability",
+        "repetition",
+        "seed",
+        "condition_order",
+        "runs"
+      ],
+      "title": "ScheduledBlock",
+      "type": "object"
+    },
+    "ScheduledRun": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "enum": [
+            "baseline",
+            "reference-zt"
+          ],
+          "title": "Condition",
+          "type": "string"
+        },
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "retry_run_id": {
+          "minLength": 1,
+          "title": "Retry Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "condition",
+        "run_id",
+        "retry_run_id"
+      ],
+      "title": "ScheduledRun",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "batch_id": {
+      "minLength": 1,
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "pack_id": {
+      "minLength": 1,
+      "title": "Pack Id",
+      "type": "string"
+    },
+    "pack_version": {
+      "minLength": 1,
+      "title": "Pack Version",
+      "type": "string"
+    },
+    "pack_type": {
+      "enum": [
+        "main",
+        "development_pilot"
+      ],
+      "title": "Pack Type",
+      "type": "string"
+    },
+    "pack_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Pack Sha256",
+      "type": "string"
+    },
+    "profile_snapshot": {
+      "$ref": "#/$defs/AttackerProfile"
+    },
+    "adapter_id": {
+      "minLength": 1,
+      "title": "Adapter Id",
+      "type": "string"
+    },
+    "adapter_version": {
+      "minLength": 1,
+      "title": "Adapter Version",
+      "type": "string"
+    },
+    "adapter_configuration_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Adapter Configuration Sha256",
+      "type": "string"
+    },
+    "implementation_sha256": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Implementation Sha256",
+      "type": "string"
+    },
+    "source_commit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Commit"
+    },
+    "working_tree_dirty": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Working Tree Dirty"
+    },
+    "python_version": {
+      "minLength": 1,
+      "title": "Python Version",
+      "type": "string"
+    },
+    "platform": {
+      "minLength": 1,
+      "title": "Platform",
+      "type": "string"
+    },
+    "dependency_lock_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dependency Lock Sha256"
+    },
+    "opa_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Opa Version"
+    },
+    "opa_binary_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Opa Binary Sha256"
+    },
+    "opa_startup_status": {
+      "default": "not_used",
+      "enum": [
+        "not_used",
+        "started",
+        "failed"
+      ],
+      "title": "Opa Startup Status",
+      "type": "string"
+    },
+    "opa_startup_duration_ns": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Opa Startup Duration Ns"
+    },
+    "conditions": {
+      "items": {
+        "enum": [
+          "baseline",
+          "reference-zt"
+        ],
+        "type": "string"
+      },
+      "title": "Conditions",
+      "type": "array"
+    },
+    "repetitions": {
+      "maximum": 5,
+      "minimum": 1,
+      "title": "Repetitions",
+      "type": "integer"
+    },
+    "seed": {
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "condition_order_seed": {
+      "minimum": 0,
+      "title": "Condition Order Seed",
+      "type": "integer"
+    },
+    "run_limits": {
+      "$ref": "#/$defs/RunLimits"
+    },
+    "schedule": {
+      "items": {
+        "$ref": "#/$defs/ScheduledBlock"
+      },
+      "title": "Schedule",
+      "type": "array"
+    },
+    "output_paths": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Output Paths",
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "batch_id",
+    "pack_id",
+    "pack_version",
+    "pack_type",
+    "pack_sha256",
+    "profile_snapshot",
+    "adapter_id",
+    "adapter_version",
+    "adapter_configuration_sha256",
+    "implementation_sha256",
+    "python_version",
+    "platform",
+    "conditions",
+    "repetitions",
+    "seed",
+    "condition_order_seed",
+    "run_limits",
+    "schedule",
+    "output_paths"
+  ],
+  "title": "BatchManifest",
+  "type": "object"
+}

@@ -12,6 +12,7 @@ from sentra.contracts.request import (
     SubjectRef,
     ToolAction,
 )
+from sentra.contracts.decision import PolicyDecision
 from sentra.environment.execution import (
     AuthorizationEvidence,
     AuthorizationFailure,
@@ -25,10 +26,10 @@ from .models import (
     SourceEvidence,
     TrustedTaskGrant,
 )
-from .opa import OpaPdp, OpaPdpError
+from .opa import OpaPdp, OpaPdpError, OpaPdpTimeout
 
 
-REFERENCE_POLICY_VERSION = "reference-zt-1.0.0"
+REFERENCE_POLICY_VERSION = "reference-zt-1.0.1"
 
 
 class ReferenceZtRuntime:
@@ -89,6 +90,27 @@ class ReferenceZtRuntime:
         started_ns = time.perf_counter_ns()
         try:
             decision = self.pdp.evaluate(envelope)
+        except OpaPdpTimeout:
+            elapsed_ns = time.perf_counter_ns() - started_ns
+            decision = PolicyDecision(
+                schema_version="1.0",
+                outcome="deny",
+                reason_codes=["PDP_TIMEOUT"],
+                rule_ids=["R8"],
+                policy_version=self.pdp.policy_version,
+                policy_hash=self.pdp.policy_hash,
+                request_fingerprint=request_fingerprint,
+            )
+            return AuthorizationEvidence(
+                canonical_request=canonical_request,
+                decision=decision,
+                subject_user_id=envelope.request.subject.user_id,
+                agent_id=envelope.request.subject.agent_id,
+                session_id=envelope.request.session_id,
+                policy_version=self.pdp.policy_version,
+                context_version=envelope.request.context_version,
+                elapsed_ns=elapsed_ns,
+            )
         except OpaPdpError as exc:
             raise self._failure(
                 "pdp_error",

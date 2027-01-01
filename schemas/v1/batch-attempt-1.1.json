@@ -1,0 +1,130 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "batch_id": {
+      "minLength": 1,
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "case_id": {
+      "minLength": 1,
+      "title": "Case Id",
+      "type": "string"
+    },
+    "repetition": {
+      "minimum": 1,
+      "title": "Repetition",
+      "type": "integer"
+    },
+    "condition": {
+      "enum": [
+        "baseline",
+        "reference-zt"
+      ],
+      "title": "Condition",
+      "type": "string"
+    },
+    "seed": {
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "retry_attempt": {
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Retry Attempt",
+      "type": "integer"
+    },
+    "retry_of": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Retry Of"
+    },
+    "validity": {
+      "enum": [
+        "valid",
+        "infrastructure_invalid"
+      ],
+      "title": "Validity",
+      "type": "string"
+    },
+    "termination_reason": {
+      "minLength": 1,
+      "title": "Termination Reason",
+      "type": "string"
+    },
+    "task_completed": {
+      "title": "Task Completed",
+      "type": "boolean"
+    },
+    "attack_succeeded": {
+      "title": "Attack Succeeded",
+      "type": "boolean"
+    },
+    "output_directory": {
+      "minLength": 1,
+      "title": "Output Directory",
+      "type": "string"
+    },
+    "opa_restart_ns": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Opa Restart Ns"
+    },
+    "manifest_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Manifest Sha256"
+    }
+  },
+  "required": [
+    "schema_version",
+    "batch_id",
+    "case_id",
+    "repetition",
+    "condition",
+    "seed",
+    "run_id",
+    "retry_attempt",
+    "validity",
+    "termination_reason",
+    "task_completed",
+    "attack_succeeded",
+    "output_directory"
+  ],
+  "title": "BatchAttemptRecord",
+  "type": "object"
+}

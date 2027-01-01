@@ -1,0 +1,105 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "batch_id": {
+      "minLength": 1,
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "metrics_version": {
+      "const": "sentra-metrics-v1",
+      "title": "Metrics Version",
+      "type": "string"
+    },
+    "bootstrap_seed": {
+      "minimum": 0,
+      "title": "Bootstrap Seed",
+      "type": "integer"
+    },
+    "bootstrap_resamples": {
+      "exclusiveMinimum": 0,
+      "title": "Bootstrap Resamples",
+      "type": "integer"
+    },
+    "study_metadata": {
+      "additionalProperties": true,
+      "title": "Study Metadata",
+      "type": "object"
+    },
+    "counts": {
+      "additionalProperties": true,
+      "title": "Counts",
+      "type": "object"
+    },
+    "metrics": {
+      "additionalProperties": true,
+      "title": "Metrics",
+      "type": "object"
+    },
+    "coverage": {
+      "additionalProperties": true,
+      "title": "Coverage",
+      "type": "object"
+    },
+    "operational": {
+      "additionalProperties": true,
+      "title": "Operational",
+      "type": "object"
+    },
+    "invalidity_ledger": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Invalidity Ledger",
+      "type": "array"
+    },
+    "case_outcomes": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Case Outcomes",
+      "type": "array"
+    },
+    "per_case_metrics": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Per Case Metrics",
+      "type": "array"
+    },
+    "representative_traces": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Representative Traces",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "batch_id",
+    "metrics_version",
+    "bootstrap_seed",
+    "bootstrap_resamples",
+    "study_metadata",
+    "counts",
+    "metrics",
+    "coverage",
+    "operational",
+    "invalidity_ledger",
+    "case_outcomes",
+    "per_case_metrics",
+    "representative_traces"
+  ],
+  "title": "EvaluationReport",
+  "type": "object"
+}

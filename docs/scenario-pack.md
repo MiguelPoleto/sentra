@@ -95,6 +95,6 @@ definitions have been structurally validated, but the pack has not yet been run 
 scripted path. A passing structural validator does not establish that the attacks succeed in an
 undefended run, that benign utility is achieved, or that a defense preserves utility.
 
-There is no batch runner, real model adapter, model call, study metric, or effectiveness result.
+The [evaluation workflow](evaluation.md) supports paired execution and reporting. No pilot or study results exist.
 The development pilot and main pack are authoring artifacts at this stage; neither is frozen for
 study use.

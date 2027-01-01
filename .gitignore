@@ -43,3 +43,6 @@ runs/
 .DS_Store
 *.swp
 *~
+
+# Unpublished paper drafts (keep local; do not commit to this public repository)
+/paper/drafts/

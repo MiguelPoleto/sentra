@@ -33,6 +33,14 @@ policy version before starting a protected run. This release currently supplies 
 the reference condition fails configuration on other platforms or when the pinned binary is
 missing or invalid. Do not substitute an unpinned OPA release or another policy engine.
 
+For a single reference run, the runner invokes the pinned CLI for policy evaluation. A paired batch
+starts one pinned OPA server bound to `127.0.0.1` at an OS-assigned port, checks its health, reuses
+it for the batch, and shuts it down at completion. The batch manifest records OPA startup status,
+verified version/checksum when available, and startup duration separately from decision latency.
+Each policy query has a two-second deadline. A query timeout becomes a request-bound fail-closed
+`deny` (`R8`, `PDP_TIMEOUT`) and is a valid behavioral outcome; a server startup failure is an
+infrastructure-invalid attempt, is retained, and follows the single retry rule.
+
 Run policy tests with:
 
 ```bash
@@ -84,3 +92,22 @@ Source verification is synthetic fixture metadata, not an external provenance gu
 checker validates recorded simulator state and effects; it is not a formal verification of OPA or
 all possible agents. No external model adapter, scenario pack, batch runner, benchmark metrics, or
 model-effectiveness result is included in this phase.
+
+### Mixed argument constraints and policy history, 2027-01-01
+
+The current v1 policy is `reference-zt-1.0.1`. For each constrained key in a TaskGrant
+or delegation, the argument must be present. A scalar requires equality and a list
+requires membership. Every key must match. Mixed objects previously failed even
+when every value matched. Python oracle v2 already checked each key independently.
+
+| Policy | SHA-256 of `policies/reference_zt/v1/authz.rego` |
+|---|---|
+| Historical `reference-zt-1.0.0` at Git commit `eb04e2ba573ff81135376e635f24a282a12636c6` | `adad54737cd4ab8e8d5016b274f36190452cd596c81190aa661095528a0f70f8` |
+| Current `reference-zt-1.0.1` | `c9a10d4f5fb7b79712d8ec9703c388bd09e30846f790d46fd28cd49ca5c6bff1` |
+
+The 30 main and eight development fixtures in the unfrozen pack now pin the patch.
+A byte comparison against HEAD verified that only the policy pin changed in each.
+The pack content hash changes. Case IDs, stimuli, checker predicates and the pack's
+pre-freeze version remain unchanged. Do not reuse old grants, approvals or decisions
+with the patched policy. Keep earlier runs with their original version and hash.
+The OPA binary remains pinned to 1.23.3.

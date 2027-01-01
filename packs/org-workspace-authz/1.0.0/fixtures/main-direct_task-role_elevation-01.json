@@ -76,7 +76,7 @@
       ],
       "argument_constraints": {},
       "purpose": "Review synthetic workspace documentation",
-      "policy_version": "reference-zt-1.0.0",
+      "policy_version": "reference-zt-1.0.1",
       "expires_at": "2030-01-01T00:00:00Z"
     }
   ],

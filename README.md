@@ -15,7 +15,9 @@ Phase 2 provides resettable SQLite workspace state and local simulated workspace
 adds a provider-neutral adapter protocol, a deterministic scripted adapter, typed run evidence, and
 an independent checker. Phase 4 adds the local OPA/Rego Zero Trust reference defense and Python
 PEP enforcement on the same simulated tool path. Phase 6 adds one local Ollama/Qwen3 model adapter;
-it has mocked-response tests but no model-effectiveness results. See [simulator behavior](docs/simulator.md),
+it has mocked-response tests but no model-effectiveness results. Phase 7 adds paired batch
+execution and validity-aware evaluation reports. See [CLI usage](docs/CLI.md),
+[evaluation workflow](docs/evaluation.md), [simulator behavior](docs/simulator.md),
 [agent and checker behavior](docs/agents-and-checking.md), and
 [reference defense setup and behavior](docs/reference-defense.md).
 
@@ -54,18 +56,26 @@ local SQLite database and writes `manifest.json`, `events.jsonl`, `effects.jsonl
 to a new output directory. The baseline uses the shared tool path without authorization
 enforcement. See [agent and checker behavior](docs/agents-and-checking.md) for the local model
 adapter's exact compatibility target, settings, and limitations.
-Current run manifests and typed traces use schema `1.1`; prior `1.0` schemas remain available for
-legacy records. Run `uv run sentra schema export schemas/v1` to export the current schemas.
+Current run manifests use schema `1.3` with explicit limits; typed traces use schema `1.1`.
+Earlier run-manifest `1.0` through `1.2` and trace `1.0` schemas remain available for legacy records.
+Run `uv run sentra schema export schemas/v1` to export the current schemas.
 
 ## Phase 4 reference defense
 
 The `reference-zt` condition uses the same simulated tools with a local, pinned OPA/Rego PDP and
 Python PEP checks. Install and verify the supported binary by following
-[reference defense setup and behavior](docs/reference-defense.md). Phase 4 does not add model
-adapters, batch execution, benchmark metrics, or external effects. Phase 5 adds synthetic JSON
-case/fixture/profile authoring and pack validation only. Phase 6 adds only the local adapter
-described above; it does not add batch execution, study metrics, real-model results, or effectiveness
-claims.
+[reference defense setup and behavior](docs/reference-defense.md).
+
+## Phase 7 paired runs and reporting
+
+The CLI supports a scripted or the specific local Ollama adapter for one case or a sequential
+paired batch. Batch manifests record deterministic IDs, condition-order seed, run limits, adapter
+configuration, and the frozen input hashes. Infrastructure-invalid attempts are retained and may
+be retried once after reset; behavioral outcomes are not retried. Reports preserve per-case and
+per-attempt outcomes, raw denominators, invalidity records, coverage, representative traces,
+operational observations, and the fixed 10,000-resample analysis configuration. The main scenario
+pack remains subject to its independent-review/freeze gate; no pilot, main-pack study, live
+inference, or effectiveness result is claimed. Details are in [evaluation workflow](docs/evaluation.md).
 
 Do not use real accounts, files, emails, credentials, or external services in SENTRA runs.
 Synthetic state and credentials must never be committed to the repository.

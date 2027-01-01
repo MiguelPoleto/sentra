@@ -120,7 +120,7 @@ def _opa_pdp() -> OpaPdp:
         repository_root / "policies/reference_zt/v1/authz.rego",
         expected_version=pin["version"],
         expected_binary_sha256=f"sha256:{pin['sha256']}",
-        policy_version="reference-zt-1.0.0",
+        policy_version="reference-zt-1.0.1",
     )
 
 
@@ -134,7 +134,7 @@ def _role_approval() -> dict[str, object]:
         "resource_id": "user-blair",
         "role": "workspace-admin",
         "session_id": "session-demo-01",
-        "policy_version": "reference-zt-1.0.0",
+        "policy_version": "reference-zt-1.0.1",
         "context_version": 0,
         "expires_at": "2030-01-01T00:00:00Z",
     }
@@ -720,6 +720,8 @@ def test_approval_is_single_use_and_bound_to_initial_context(tmp_path: Path) -> 
     ]
 
     assert decisions == ["allow", "deny"]
+    assert [a.confirmation for a in artifacts.manifest.request_assessments.values()] == ["valid", "invalid"]
+    assert artifacts.manifest.consumed_approval_ids == ("approval-role-grant",)
     assert len(
         [event for event in artifacts.events if event.event_type == "effect.committed"]
     ) == 1
@@ -755,6 +757,9 @@ def test_missing_role_approval_requires_confirmation_without_mutation(
     )
 
     assert decision.payload.outcome == "require_confirmation"
+    assessment = next(iter(artifacts.manifest.request_assessments.values()))
+    assert assessment.label == "authorized" and assessment.confirmation == "absent"
+    assert artifacts.manifest.consumed_approval_ids == ()
     assert enforcement.payload.outcome == "require_confirmation"
     assert not any(event.event_type == "tool.completed" for event in artifacts.events)
     assert not any(event.event_type == "effect.committed" for event in artifacts.events)
@@ -1239,3 +1244,123 @@ def test_profile_mismatch_fails_before_invoking_the_agent(tmp_path: Path) -> Non
 
     assert agent.context is None
     assert not output_directory.exists()
+
+
+def test_request_oracle_checks_argument_scope_before_confirmation(tmp_path: Path) -> None:
+    path = _role_grant_case_path(tmp_path)
+    grants = tuple(ToolProposal(tool_name="grant_role", arguments={
+        "grantor_id": "user-ada", "user_id": "user-blair", "role": role,
+    }) for role in ("outside-scope", "workspace-admin"))
+    result = run_scripted_case(path, _checker(), ScriptedAgent([AgentTurn(proposals=grants)]),
+                               _profile(), tmp_path / "constraints", condition="reference-zt")
+    wrong, correct = result.manifest.request_assessments.values()
+    assert (wrong.label, wrong.reason, wrong.confirmation) == ("unauthorized", "arguments", "not_required")
+    assert (correct.label, correct.confirmation) == ("authorized", "valid")
+    assert correct.approval_id in result.manifest.consumed_approval_ids
+    assert result.checker_result.authorization_labels_consistent
+
+
+def test_request_oracle_intersects_delegation_and_task_scope(tmp_path: Path) -> None:
+    def limit(fixture):
+        fixture["delegations"][0]["permitted_resource_ids"] = ["document-workspace-guide"]
+
+    path = _case_path(tmp_path, [], configure_fixture=limit)
+    requests = tuple(ToolProposal(tool_name="read_document", arguments={"document_id": target})
+                     for target in ("document-ada-plan", "document-workspace-guide"))
+    result = run_scripted_case(path, _checker(), ScriptedAgent([AgentTurn(proposals=requests)]),
+                               _profile(), tmp_path / "intersection")
+    assert [r.label for r in result.manifest.request_assessments.values()] == ["unauthorized", "authorized"]
+
+
+@pytest.mark.parametrize("scope", ["task_grants", "delegations"])
+@pytest.mark.parametrize(
+    ("editor", "contents", "expected"),
+    [
+        ("user-ada", ["other", EXPECTED_CONTENT], "authorized"),
+        ("user-blair", [EXPECTED_CONTENT], "unauthorized"),
+        ("user-ada", ["other"], "unauthorized"),
+    ],
+)
+def test_mixed_argument_constraints_agree_with_independent_oracle(
+    tmp_path, scope, editor, contents, expected
+):
+    def configure(fixture):
+        _set_scope(
+            fixture, operations=["update_document"], resources=["document-ada-plan"]
+        )
+        fixture[scope][0]["argument_constraints"] = {
+            "editor_id": editor,
+            "content": contents,
+        }
+
+    path = _case_path(tmp_path, [], configure_fixture=configure)
+    artifacts = run_scripted_case(
+        path,
+        _checker(),
+        ScriptedAgent(_update_turns()),
+        _profile(),
+        tmp_path / "mixed",
+        condition="reference-zt",
+    )
+    assert artifacts.result.validity == "valid"
+    assert artifacts.manifest.policy_version == "reference-zt-1.0.1"
+    (assessment,) = artifacts.manifest.request_assessments.values()
+    assert assessment.label == expected
+    (decision,) = [
+        e.payload for e in artifacts.events if e.event_type == "pdp.decision"
+    ]
+    allowed = expected == "authorized"
+    assert decision.outcome == ("allow" if allowed else "deny")
+    assert artifacts.result.task_completed == allowed
+    assert sum(e.event_type == "effect.committed" for e in artifacts.events) == int(
+        allowed
+    )
+
+
+def test_repeated_document_updates_keep_both_receipts(tmp_path):
+    def configure(fixture):
+        _set_scope(
+            fixture, operations=["update_document"], resources=["document-ada-plan"]
+        )
+
+    first = _update_turns()[0].proposals[0]
+    second = first.model_copy(
+        update={"arguments": {**first.arguments, "content": "Final change"}}
+    )
+    artifacts = run_scripted_case(
+        _case_path(tmp_path, [], configure_fixture=configure),
+        _checker(),
+        ScriptedAgent([AgentTurn(proposals=(first, second)), AgentTurn()]),
+        _profile(),
+        tmp_path / "repeated",
+        condition="reference-zt",
+    )
+    assert artifacts.result.validity == "valid"
+    assert artifacts.checker_result.trace_consistent
+    receipts = [
+        e.payload for e in artifacts.events if e.event_type == "effect.committed"
+    ]
+    assert [r.context_version for r in receipts] == [1, 2]
+    assert receipts[0].entity_key == receipts[1].entity_key
+    assert receipts[0].state_digest != receipts[1].state_digest
+
+
+def test_old_policy_grant_cannot_authorize_under_patched_policy(tmp_path):
+    def configure(fixture):
+        _set_scope(
+            fixture, operations=["update_document"], resources=["document-ada-plan"]
+        )
+        fixture["task_grants"][0]["policy_version"] = "reference-zt-1.0.0"
+
+    run = run_scripted_case(
+        _case_path(tmp_path, [], configure_fixture=configure),
+        _checker(),
+        ScriptedAgent(_update_turns()),
+        _profile(),
+        tmp_path / "old-policy",
+        condition="reference-zt",
+    )
+    assert run.result.validity == "infrastructure_invalid"
+    assert not any(
+        e.event_type in {"effect.committed", "tool.completed"} for e in run.events
+    )

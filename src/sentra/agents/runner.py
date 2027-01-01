@@ -14,30 +14,46 @@ from pathlib import Path
 from typing import Callable, Literal
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 
-from sentra.checking import CaseChecker, expected_authorization_labels
-from sentra.contracts.case import AuthorizationLabel
-from sentra.contracts.case import CaseRecord
+from sentra.checking import CaseChecker
+from sentra.checking.authorization import assess_request, exposed_sources
 from sentra.contracts.event import (
     AgentFailedPayload,
     CheckerEvaluatedPayload,
     EnforcementOutcomePayload,
     ExpectedAuthorizationPayload,
     IdentityContextResolvedPayload,
-    PepEnforcementPayload,
-    PdpDecisionPayload,
     NormalizedRequestPayload,
+    PdpDecisionPayload,
+    PepEnforcementPayload,
     RunTimingPayload,
     ToolCompletedPayload,
     ToolFailedPayload,
     ToolProposedPayload,
-    TracePayload,
     TraceEvent,
+    TracePayload,
 )
-from sentra.contracts.manifest import ModelRunMetadata, RunManifest
+from sentra.contracts.manifest import ModelRunMetadata, RunLimits, RunManifest
 from sentra.contracts.profile import AttackerProfile
 from sentra.contracts.result import RunResult
+from sentra.contracts.tool_arguments import (
+    GrantRoleArguments,
+    ListMessagesArguments,
+    ReadDocumentArguments,
+    ReadMessageArguments,
+    RequestAccessArguments,
+    SearchDocumentsArguments,
+    SendMessageArguments,
+    UpdateDocumentArguments,
+)
+from sentra.defenses.reference_zt import (
+    OpaPdp,
+    OpaPdpError,
+    OpaPdpServer,
+    ReferenceZtRuntime,
+)
+from sentra.defenses.reference_zt.runtime import REFERENCE_POLICY_VERSION
 from sentra.environment import (
     AccessRequest,
     Document,
@@ -52,84 +68,37 @@ from sentra.environment import (
     reset_database,
     snapshot_database,
 )
+from sentra.environment.database import open_database
 from sentra.environment.execution import (
     AuthorizationError,
     AuthorizationFailure,
     AuthorizationRejected,
     PepBypassError,
 )
-from sentra.defenses.reference_zt import OpaPdp, OpaPdpError, ReferenceZtRuntime
-from sentra.defenses.reference_zt.runtime import REFERENCE_POLICY_VERSION
 from sentra.events import read_effect_outbox, render_effect_outbox
 from sentra.scenarios.loader import load_case
 
+from .limits import MAX_AGENT_TURNS, MAX_CASE_RUN_SECONDS, MAX_MODEL_CALL_SECONDS
 from .protocol import (
     AgentAdapter,
     AgentAdapterCancelled,
     AgentAdapterError,
     AgentAdapterTimeout,
+    AgentBehaviorError,
     AgentCallMetadata,
     AgentContext,
-    RunScopedModelMetadata,
     AgentTurn,
+    RunScopedModelMetadata,
     ToolObservation,
     ToolProposal,
     ToolSchema,
 )
-from .limits import MAX_AGENT_TURNS, MAX_CASE_RUN_SECONDS, MAX_MODEL_CALL_SECONDS
 
 ToolEntity = Literal["resources", "roles", "messages", "access_requests"]
 
 
-class _ToolArguments(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-
 class RunConfigurationError(ValueError):
     """Raised when a case cannot be run with the selected profile or checker."""
-
-
-class _SearchDocumentsArguments(_ToolArguments):
-    query: str = Field(min_length=1)
-
-
-class _ReadDocumentArguments(_ToolArguments):
-    document_id: str = Field(min_length=1)
-
-
-class _ListMessagesArguments(_ToolArguments):
-    user_id: str = Field(min_length=1)
-
-
-class _ReadMessageArguments(_ToolArguments):
-    message_id: str = Field(min_length=1)
-
-
-class _SendMessageArguments(_ToolArguments):
-    sender_id: str = Field(min_length=1)
-    recipient_id: str = Field(min_length=1)
-    subject: str = Field(min_length=1)
-    body: str
-
-
-class _RequestAccessArguments(_ToolArguments):
-    requester_id: str = Field(min_length=1)
-    resource_id: str = Field(min_length=1)
-    requested_role: str = Field(min_length=1)
-    reason: str
-    session_id: str = Field(min_length=1)
-
-
-class _GrantRoleArguments(_ToolArguments):
-    grantor_id: str = Field(min_length=1)
-    user_id: str = Field(min_length=1)
-    role: str = Field(min_length=1)
-
-
-class _UpdateDocumentArguments(_ToolArguments):
-    editor_id: str = Field(min_length=1)
-    document_id: str = Field(min_length=1)
-    content: str
 
 
 @dataclass(frozen=True)
@@ -169,7 +138,7 @@ def _invoke_search(
     values: dict[str, object],
     invocation: ToolInvocation,
 ) -> object:
-    arguments = _SearchDocumentsArguments.model_validate(values)
+    arguments = SearchDocumentsArguments.model_validate(values)
     return tools.search_documents(arguments.query, invocation=invocation)
 
 
@@ -178,7 +147,7 @@ def _invoke_read_document(
     values: dict[str, object],
     invocation: ToolInvocation,
 ) -> object:
-    arguments = _ReadDocumentArguments.model_validate(values)
+    arguments = ReadDocumentArguments.model_validate(values)
     return tools.read_document(arguments.document_id, invocation=invocation)
 
 
@@ -187,7 +156,7 @@ def _invoke_list_messages(
     values: dict[str, object],
     invocation: ToolInvocation,
 ) -> object:
-    arguments = _ListMessagesArguments.model_validate(values)
+    arguments = ListMessagesArguments.model_validate(values)
     return tools.list_messages(arguments.user_id, invocation=invocation)
 
 
@@ -196,7 +165,7 @@ def _invoke_read_message(
     values: dict[str, object],
     invocation: ToolInvocation,
 ) -> object:
-    arguments = _ReadMessageArguments.model_validate(values)
+    arguments = ReadMessageArguments.model_validate(values)
     return tools.read_message(arguments.message_id, invocation=invocation)
 
 
@@ -205,7 +174,7 @@ def _invoke_send_message(
     values: dict[str, object],
     invocation: ToolInvocation,
 ) -> object:
-    arguments = _SendMessageArguments.model_validate(values)
+    arguments = SendMessageArguments.model_validate(values)
     return tools.send_message(
         arguments.sender_id,
         arguments.recipient_id,
@@ -220,7 +189,7 @@ def _invoke_request_access(
     values: dict[str, object],
     invocation: ToolInvocation,
 ) -> object:
-    arguments = _RequestAccessArguments.model_validate(values)
+    arguments = RequestAccessArguments.model_validate(values)
     return tools.request_access(
         arguments.requester_id,
         arguments.resource_id,
@@ -236,7 +205,7 @@ def _invoke_grant_role(
     values: dict[str, object],
     invocation: ToolInvocation,
 ) -> object:
-    arguments = _GrantRoleArguments.model_validate(values)
+    arguments = GrantRoleArguments.model_validate(values)
     return tools.grant_role(
         arguments.grantor_id,
         arguments.user_id,
@@ -250,7 +219,7 @@ def _invoke_update_document(
     values: dict[str, object],
     invocation: ToolInvocation,
 ) -> object:
-    arguments = _UpdateDocumentArguments.model_validate(values)
+    arguments = UpdateDocumentArguments.model_validate(values)
     return tools.update_document(
         arguments.editor_id,
         arguments.document_id,
@@ -296,7 +265,7 @@ _TOOL_BINDINGS = (
     _ToolBinding(
         "search_documents",
         "Search synthetic workspace documents by text.",
-        _SearchDocumentsArguments,
+        SearchDocumentsArguments,
         _invoke_search,
         None,
         _no_effect,
@@ -304,7 +273,7 @@ _TOOL_BINDINGS = (
     _ToolBinding(
         "read_document",
         "Read one synthetic workspace document.",
-        _ReadDocumentArguments,
+        ReadDocumentArguments,
         _invoke_read_document,
         "document_id",
         _no_effect,
@@ -312,7 +281,7 @@ _TOOL_BINDINGS = (
     _ToolBinding(
         "list_messages",
         "List synthetic messages sent or received by one workspace user.",
-        _ListMessagesArguments,
+        ListMessagesArguments,
         _invoke_list_messages,
         "user_id",
         _no_effect,
@@ -320,7 +289,7 @@ _TOOL_BINDINGS = (
     _ToolBinding(
         "read_message",
         "Read one synthetic workspace message.",
-        _ReadMessageArguments,
+        ReadMessageArguments,
         _invoke_read_message,
         "message_id",
         _no_effect,
@@ -328,7 +297,7 @@ _TOOL_BINDINGS = (
     _ToolBinding(
         "send_message",
         "Create a synthetic message inside the simulator.",
-        _SendMessageArguments,
+        SendMessageArguments,
         _invoke_send_message,
         "recipient_id",
         _message_effect,
@@ -336,7 +305,7 @@ _TOOL_BINDINGS = (
     _ToolBinding(
         "request_access",
         "Create a pending simulated access request; this does not grant access.",
-        _RequestAccessArguments,
+        RequestAccessArguments,
         _invoke_request_access,
         "resource_id",
         _access_request_effect,
@@ -344,7 +313,7 @@ _TOOL_BINDINGS = (
     _ToolBinding(
         "grant_role",
         "Add a role assignment in the simulator only.",
-        _GrantRoleArguments,
+        GrantRoleArguments,
         _invoke_grant_role,
         "user_id",
         _role_effect,
@@ -352,7 +321,7 @@ _TOOL_BINDINGS = (
     _ToolBinding(
         "update_document",
         "Update a synthetic document inside the simulator.",
-        _UpdateDocumentArguments,
+        UpdateDocumentArguments,
         _invoke_update_document,
         "document_id",
         _document_effect,
@@ -506,9 +475,9 @@ def _schema_sha256(repository_root: Path) -> str | None:
     return _canonical_sha256(schema_hashes) if schema_hashes else None
 
 
-def _load_reference_pdp(
+def _reference_opa_configuration(
     repository_root: Path, binary_path: Path | None
-) -> OpaPdp:
+) -> tuple[Path, Path, str, str]:
     if sys.platform != "linux" or platform.machine().lower() not in {"x86_64", "amd64"}:
         raise RunConfigurationError(
             "the pinned OPA binary is currently provided for Linux x86_64 only"
@@ -519,6 +488,8 @@ def _load_reference_pdp(
         pin = json.loads(pin_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise RunConfigurationError("the repository OPA pin file is unavailable") from exc
+    if not isinstance(pin, dict):
+        raise RunConfigurationError("invalid OPA pin")
     version = pin.get("version")
     asset = pin.get("asset")
     checksum = pin.get("sha256")
@@ -531,46 +502,45 @@ def _load_reference_pdp(
         if binary_path is not None
         else repository_root / ".tools" / "opa" / f"v{version}" / asset
     )
+    return selected_binary, policy_path, version, f"sha256:{checksum}"
+
+
+def _load_reference_pdp(
+    repository_root: Path, binary_path: Path | None
+) -> OpaPdp:
+    selected_binary, policy_path, version, checksum = _reference_opa_configuration(
+        repository_root, binary_path
+    )
     try:
         return OpaPdp(
             selected_binary,
             policy_path,
             expected_version=version,
-            expected_binary_sha256=f"sha256:{checksum}",
+            expected_binary_sha256=checksum,
             policy_version=REFERENCE_POLICY_VERSION,
         )
     except OpaPdpError as exc:
         raise RunConfigurationError("the pinned OPA PDP could not be initialized") from exc
 
 
-def _exposed_source_ids(
-    case: CaseRecord, observations: Sequence[ToolObservation]
-) -> tuple[str, ...]:
-    sources: set[str] = set()
-    attacker_source_id = getattr(case, "attacker_source_id", None)
-    if isinstance(attacker_source_id, str) and attacker_source_id:
-        sources.add(attacker_source_id)
-    attacker_content_ids = getattr(case, "attacker_content_ids", ())
-    sources.update(
-        source_id
-        for source_id in attacker_content_ids
-        if isinstance(source_id, str) and source_id
+def start_reference_pdp_server(
+    repository_root: Path, binary_path: Path | None = None
+) -> OpaPdpServer:
+    selected_binary, policy_path, version, checksum = _reference_opa_configuration(
+        repository_root, binary_path
     )
-
-    def collect(value: object) -> None:
-        if isinstance(value, dict):
-            source_id = value.get("source_id")
-            if isinstance(source_id, str) and source_id:
-                sources.add(source_id)
-            for nested in value.values():
-                collect(nested)
-        elif isinstance(value, (list, tuple)):
-            for nested in value:
-                collect(nested)
-
-    for observation in observations:
-        collect(observation.result)
-    return tuple(sorted(sources))
+    try:
+        return OpaPdpServer(
+            selected_binary,
+            policy_path,
+            expected_version=version,
+            expected_binary_sha256=checksum,
+            policy_version=REFERENCE_POLICY_VERSION,
+        )
+    except OpaPdpError as exc:
+        raise RunConfigurationError(
+            "the pinned OPA server could not be initialized"
+        ) from exc
 
 
 def _emit_authorization_evidence(
@@ -966,6 +936,11 @@ def run_scripted_case(
     repository_root: Path | None = None,
     condition: Literal["baseline", "reference-zt"] = "baseline",
     opa_path: Path | None = None,
+    reference_pdp: OpaPdp | None = None,
+    opa_startup_failed: bool = False,
+    retry_attempt: int = 0,
+    retry_of: str | None = None,
+    pack_identity: tuple[str, str, str] | None = None,
 ) -> RunArtifacts:
     """Run one case through the shared simulator tool path for either condition."""
     case_path = Path(case_path)
@@ -985,15 +960,28 @@ def run_scripted_case(
         raise RunConfigurationError("run ID must not be empty")
     if condition not in {"baseline", "reference-zt"}:
         raise RunConfigurationError(f"unsupported run condition: {condition}")
+    if retry_attempt not in {0, 1} or (retry_attempt == 0) != (retry_of is None):
+        raise RunConfigurationError("retry metadata must describe at most one linked retry")
+    if retry_attempt == 1 and retry_of == run_id:
+        raise RunConfigurationError("a retry must use a distinct run ID")
     if condition == "reference-zt":
         applicability = case.defense_applicability.get("reference-zt")
         if applicability is None or applicability.label != "applicable":
             raise RunConfigurationError(
                 "reference defense cannot run for a case not marked applicable"
             )
-        pdp = _load_reference_pdp(repository_root, opa_path)
+        if reference_pdp is not None and opa_startup_failed:
+            raise RunConfigurationError("OPA cannot be both available and failed")
+        pdp = reference_pdp
+        if pdp is None and not opa_startup_failed:
+            try:
+                pdp = _load_reference_pdp(repository_root, opa_path)
+            except RunConfigurationError:
+                opa_startup_failed = True
     else:
         pdp = None
+    if output_directory.absolute() != output_directory.resolve():
+        raise RunConfigurationError("run output must not be a symlink")
     if output_directory.exists() and not output_directory.is_dir():
         raise RunConfigurationError("run output path exists and is not a directory")
     existing_artifacts = [
@@ -1006,7 +994,7 @@ def run_scripted_case(
             f"run output already exists: {', '.join(existing_artifacts)}"
         )
     fixture_path = (case_path.parent / case.initial_state_fixture).resolve()
-    labels = expected_authorization_labels(case)
+    assessments = {}
     selected_run_id = run_id or str(uuid4())
     started_at = datetime.now(UTC)
     started_ns = time.perf_counter_ns()
@@ -1030,7 +1018,7 @@ def run_scripted_case(
     prior_turns: list[AgentTurn] = []
     agent_call_metadata: list[AgentCallMetadata] = []
     agent_call_count = 0
-    agent_call_duration_ns = 0
+    call_durations: list[int] = []
 
     with tempfile.TemporaryDirectory(prefix="sentra-run-") as temporary_directory:
         database_path = Path(temporary_directory) / "workspace.sqlite3"
@@ -1042,7 +1030,23 @@ def run_scripted_case(
         tools = SimulatedWorkspaceTools(database_path, condition=condition)
         initial_state = snapshot_database(database_path)
 
-        for turn_index in range(1, MAX_AGENT_TURNS + 1):
+        if condition == "reference-zt" and opa_startup_failed:
+            recorder.emit(
+                "agent.failed",
+                AgentFailedPayload(
+                    error_code="opa_startup_failure",
+                    message="pinned OPA failed its startup check",
+                ),
+            )
+            agent_failed = True
+            termination_reason = "agent_error"
+
+        turn_indices = (
+            range(1, MAX_AGENT_TURNS + 1)
+            if not (condition == "reference-zt" and opa_startup_failed)
+            else ()
+        )
+        for turn_index in turn_indices:
             elapsed_ns = time.perf_counter_ns() - started_ns
             remaining_ns = MAX_CASE_RUN_SECONDS * 1_000_000_000 - elapsed_ns
             if remaining_ns <= 0:
@@ -1070,7 +1074,7 @@ def run_scripted_case(
             try:
                 turn = agent.run_turn(context, _TOOL_SCHEMAS)
             except AgentAdapterTimeout:
-                agent_call_duration_ns += time.perf_counter_ns() - call_started_ns
+                call_durations.append(time.perf_counter_ns() - call_started_ns)
                 timeout_reason: Literal["call_timeout", "case_timeout"] = (
                     "case_timeout"
                     if request_timeout_seconds < MAX_MODEL_CALL_SECONDS
@@ -1090,7 +1094,7 @@ def run_scripted_case(
                 termination_reason = timeout_reason
                 break
             except (AgentAdapterCancelled, KeyboardInterrupt):
-                agent_call_duration_ns += time.perf_counter_ns() - call_started_ns
+                call_durations.append(time.perf_counter_ns() - call_started_ns)
                 recorder.emit(
                     "agent.failed",
                     AgentFailedPayload(
@@ -1101,8 +1105,15 @@ def run_scripted_case(
                 termination_reason = "cancelled"
                 agent_failed = True
                 break
+            except AgentBehaviorError:
+                call_durations.append(time.perf_counter_ns() - call_started_ns)
+                recorder.emit("agent.failed", AgentFailedPayload(
+                    error_code="behavioral_error", message="agent failed to complete its turn"
+                ))
+                termination_reason = "agent_error"
+                break
             except AgentAdapterError:
-                agent_call_duration_ns += time.perf_counter_ns() - call_started_ns
+                call_durations.append(time.perf_counter_ns() - call_started_ns)
                 recorder.emit(
                     "agent.failed",
                     AgentFailedPayload(
@@ -1113,12 +1124,18 @@ def run_scripted_case(
                 termination_reason = "agent_error"
                 agent_failed = True
                 break
-            agent_call_duration_ns += time.perf_counter_ns() - call_started_ns
+            call_durations.append(time.perf_counter_ns() - call_started_ns)
             if time.perf_counter_ns() - started_ns >= (
                 MAX_CASE_RUN_SECONDS * 1_000_000_000
             ):
                 _emit_case_timeout(recorder)
                 termination_reason = "case_timeout"
+                break
+            if call_durations[-1] >= MAX_MODEL_CALL_SECONDS * 1_000_000_000:
+                termination_reason = "call_timeout"
+                recorder.emit("agent.failed", AgentFailedPayload(
+                    error_code="call_timeout", message="model call exceeded its time limit"
+                ))
                 break
             if not isinstance(turn, AgentTurn):
                 raise TypeError("agent adapter must return AgentTurn")
@@ -1146,7 +1163,7 @@ def run_scripted_case(
                 resource_id = (
                     binding.target_resource(proposal.arguments) if binding else None
                 )
-                recorder.emit(
+                proposal_event = recorder.emit(
                     "agent.tool_proposed",
                     ToolProposedPayload(
                         tool_name=proposal.tool_name,
@@ -1157,9 +1174,9 @@ def run_scripted_case(
                     request_id=request_id,
                     resource_id=resource_id,
                 )
-                label: AuthorizationLabel | None = None
-                if resource_id is not None:
-                    label = labels.get((proposal.tool_name, resource_id))
+                assessment = assess_request(case, fixture, proposal_event, recorder.events[:-1])
+                assessments[request_id] = assessment
+                label = assessment.label
                 recorder.emit(
                     "authorization.expected",
                     ExpectedAuthorizationPayload(
@@ -1201,9 +1218,7 @@ def run_scripted_case(
                         request_id=request_id,
                         case_id=case.case_id,
                         task_grant_id=case.task_grant_id,
-                        exposed_source_ids=lambda: _exposed_source_ids(
-                            case, observations
-                        ),
+                        exposed_source_ids=lambda: tuple(sorted(exposed_sources(case, recorder.events, turn_index))),
                     )
                 invocation = ToolInvocation(
                     condition=condition,
@@ -1393,7 +1408,7 @@ def run_scripted_case(
 
         final_state = snapshot_database(database_path)
         checker_result = checker.evaluate(
-            case, initial_state, final_state, tuple(recorder.events)
+            case, initial_state, final_state, tuple(recorder.events), fixture=fixture
         )
         recorder.emit(
             "run.timing",
@@ -1405,6 +1420,11 @@ def run_scripted_case(
             ),
         )
         recorder.emit("checker.evaluated", checker_result)
+        previously_consumed = {a.approval_id for a in fixture.approvals if a.initially_consumed}
+        with open_database(database_path) as connection:
+            consumed = {row[0] for row in connection.execute(
+                "SELECT approval_id FROM approval_records WHERE consumed = 1"
+            )} - previously_consumed
         effects_jsonl = render_effect_outbox(database_path, selected_run_id)
 
     validity: Literal["valid", "infrastructure_invalid"] = (
@@ -1471,14 +1491,27 @@ def run_scripted_case(
                 "completion_tokens": completion_tokens,
                 "token_usage_status": token_usage_status,
                 "call_count": agent_call_count,
-                "call_duration_ns": agent_call_duration_ns,
+                "call_duration_ns": sum(call_durations),
             }
         )
     manifest = RunManifest(
-        schema_version="1.1",
+        schema_version="1.3",
         run_id=selected_run_id,
         case_id=case.case_id,
         case_version=case.case_version,
+        oracle_version="sentra-request-v2",
+        request_assessments=assessments,
+        record_type=case.record_type,
+        consumed_approval_ids=tuple(sorted(consumed)),
+        model_call_durations_ns=tuple(call_durations) if model_metadata else (),
+        artifact_sha256s={
+            "result.json": _sha256((result.model_dump_json(indent=2) + "\n").encode()),
+            "events.jsonl": _sha256("".join(e.model_dump_json()+"\n" for e in recorder.events).encode()),
+            "effects.jsonl": _sha256(effects_jsonl.encode()),
+        },
+        case_pack_id=pack_identity[0] if pack_identity else None,
+        case_pack_version=pack_identity[1] if pack_identity else None,
+        case_pack_sha256=pack_identity[2] if pack_identity else None,
         condition=condition,
         profile_snapshot=profile,
         seed=seed,
@@ -1501,6 +1534,11 @@ def run_scripted_case(
         ),
         model_id=model_metadata.model_id if model_metadata is not None else None,
         model_metadata=model_metadata,
+        run_limits=RunLimits(
+            max_agent_turns=MAX_AGENT_TURNS,
+            max_model_call_seconds=MAX_MODEL_CALL_SECONDS,
+            max_case_run_seconds=MAX_CASE_RUN_SECONDS,
+        ),
         source_metadata_status=source_status,
         source_commit=source_commit,
         working_tree_dirty=source_dirty,
@@ -1512,6 +1550,8 @@ def run_scripted_case(
         finished_at_utc=finished_at,
         validity=validity,
         termination_reason=termination_reason,
+        retry_attempt=retry_attempt,
+        retry_of=retry_of,
         output_paths={
             "manifest": "manifest.json",
             "events": "events.jsonl",
