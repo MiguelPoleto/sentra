@@ -244,7 +244,7 @@ def _validate_case_against_fixture(case_path: Path) -> tuple[str, str]:
 def _validate_one_pack(
     directory: Path,
 ) -> tuple[ScenarioPackManifest, PackValidationSummary, frozenset[str]]:
-    manifest_path = directory / "pack.json"
+    manifest_path = _contained_path(directory, "pack.json", label="pack.json")
     if not manifest_path.is_file():
         raise ScenarioPackError(f"{directory}: missing pack.json")
     manifest = _read_manifest(manifest_path)
@@ -275,6 +275,7 @@ def _validate_one_pack(
     case_ids: set[str] = set()
 
     for case_path in case_paths:
+        _contained_path(cases_directory, str(case_path.relative_to(cases_directory)), label="case")
         try:
             case = validate_case_file(case_path)
         except CaseValidationError as exc:

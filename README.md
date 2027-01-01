@@ -31,10 +31,15 @@ execution and validity-aware evaluation reports. See [CLI usage](docs/CLI.md),
 ## Setup
 
 ```bash
-uv sync
-uv run sentra --help
-uv run pytest
+uv sync --locked
+uv run --no-sync sentra --help
+bash scripts/quality.sh
 ```
+
+Phase 8 adds [CI and contributor checks](docs/quality.md) and a
+[provider extension guide](docs/provider-extensions.md). The full gate provisions pinned OPA on
+Linux x86-64 and uses synthetic fixtures and mocks. It needs no model installation or API key.
+GitHub enforcement remains pending the first published PR check.
 
 ## Phase 1 CLI
 

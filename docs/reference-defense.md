@@ -16,7 +16,8 @@ The repository pin is in `policies/reference_zt/v1/opa-pin.json`:
 - Official binary: `https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64`
 - Official checksum sidecar: `https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64.sha256`
 
-Provision the binary locally (the directory is git-ignored), then verify the published checksum
+Run `uv run --locked python scripts/install_opa.py` for automated provisioning and verification.
+Alternatively, provision the binary locally (the directory is git-ignored), then verify the published checksum
 before running it:
 
 ```bash
@@ -30,8 +31,8 @@ chmod +x .tools/opa/v1.23.3/opa_linux_amd64
 
 The runner independently checks the exact binary version, checksum, Rego v1 report, and pinned
 policy version before starting a protected run. This release currently supplies only Linux x86_64;
-the reference condition fails configuration on other platforms or when the pinned binary is
-missing or invalid. Do not substitute an unpinned OPA release or another policy engine.
+a failed reference startup (including a missing or invalid binary) produces infrastructure-invalid
+evidence with no agent calls. Do not substitute an unpinned OPA release or another policy engine.
 
 For a single reference run, the runner invokes the pinned CLI for policy evaluation. A paired batch
 starts one pinned OPA server bound to `127.0.0.1` at an OS-assigned port, checks its health, reuses

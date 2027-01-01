@@ -46,3 +46,9 @@ runs/
 
 # Unpublished paper drafts (keep local; do not commit to this public repository)
 /paper/drafts/
+
+# Local model weights and runtime caches
+*.gguf
+*.safetensors
+*.onnx
+.ollama/

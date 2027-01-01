@@ -7,6 +7,12 @@ SQLite connection, or simulated tool object. The runner dispatches proposals thr
 `SimulatedWorkspaceTools` operations; unknown tools, invalid arguments, and simulator errors are
 recorded as failed calls without committing an effect.
 
+See the [extension guide](provider-extensions.md) for adapter boundaries and compatibility.
+Local adapter 1.0.1 requires `OLLAMA_API_KEY` to be unset. It disables SDK proxy inheritance
+and redirects, verifies identity per run and releases ordered proposals only after stream
+completion. This version changes the configuration hash. Existing manifests retain their
+original adapter identity.
+
 ## Running one scripted case
 
 The API requires a validated case JSON and its synthetic fixture, a checker instance, and a

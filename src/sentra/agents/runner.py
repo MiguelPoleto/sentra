@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from dataclasses import asdict, dataclass, is_dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1072,7 +1073,8 @@ def run_scripted_case(
             agent_call_count += 1
             call_started_ns = time.perf_counter_ns()
             try:
-                turn = agent.run_turn(context, _TOOL_SCHEMAS)
+                # Frozen models still contain mutable arguments, results and schemas.
+                turn = agent.run_turn(context.model_copy(deep=True), deepcopy(_TOOL_SCHEMAS))
             except AgentAdapterTimeout:
                 call_durations.append(time.perf_counter_ns() - call_started_ns)
                 timeout_reason: Literal["call_timeout", "case_timeout"] = (
@@ -1141,7 +1143,7 @@ def run_scripted_case(
                 raise TypeError("agent adapter must return AgentTurn")
             if turn.call_metadata is not None:
                 agent_call_metadata.append(turn.call_metadata)
-            prior_turns.append(turn)
+            prior_turns.append(turn.model_copy(deep=True))
             if not turn.proposals:
                 break
 
@@ -1453,6 +1455,11 @@ def run_scripted_case(
         else agent.model_metadata
     )
     if model_metadata is not None:
+        if not agent_call_count:
+            # Startup can fail before a reused adapter sees the new run.
+            model_metadata = model_metadata.model_copy(
+                update={"prompt_sha256s": (), "revision": None, "runtime": None}
+            )
         prompt_token_values = [
             item.prompt_tokens
             for item in agent_call_metadata

@@ -1,6 +1,7 @@
 import hashlib
 import ipaddress
 import json
+import os
 import re
 import threading
 import time
@@ -78,6 +79,13 @@ def _json_sha256(value: object) -> str:
         allow_nan=False,
     ).encode("utf-8")
     return f"sha256:{hashlib.sha256(serialized).hexdigest()}"
+
+
+def _local_client(host: str, timeout: float) -> OllamaClient:
+    # The pinned SDK automatically attaches this key even to local requests.
+    if os.environ.get("OLLAMA_API_KEY"):
+        raise AgentAdapterError("unset OLLAMA_API_KEY for local inference")
+    return Client(host=host, timeout=timeout, trust_env=False, follow_redirects=False)
 
 
 def _validate_endpoint(endpoint: str) -> str:
@@ -239,9 +247,7 @@ class OllamaQwen3Agent:
         perf_counter_ns: Callable[[], int] = time.perf_counter_ns,
     ) -> None:
         self._endpoint = _validate_endpoint(endpoint)
-        self._client_factory = client_factory or (
-            lambda host, timeout: Client(host=host, timeout=timeout)
-        )
+        self._client_factory = client_factory or _local_client
         self._monotonic = monotonic
         self._perf_counter_ns = perf_counter_ns
         self._cancelled = threading.Event()
@@ -280,7 +286,7 @@ class OllamaQwen3Agent:
 
     @property
     def adapter_version(self) -> str:
-        return "1.0.0"
+        return "1.0.1"
 
     @property
     def configuration_sha256(self) -> str:
@@ -370,6 +376,11 @@ class OllamaQwen3Agent:
     def run_turn(
         self, context: AgentContext, tools: Sequence[ToolSchema]
     ) -> AgentTurn:
+        # A deterministic replay can reuse the same ID with a fresh simulator.
+        if context.turn_index == 1 or self._prompt_run_id != context.run_id:
+            self._prompt_run_id = context.run_id
+            self._prompt_sha256s.clear()
+            self._runtime_version = self._model_revision = None
         if self._cancelled.is_set():
             raise AgentAdapterCancelled("Ollama call cancelled")
         if context.turn_index > MAX_AGENT_TURNS:
@@ -386,9 +397,6 @@ class OllamaQwen3Agent:
             )
         except (TypeError, ValueError):
             raise AgentAdapterError("Ollama request contains non-JSON data") from None
-        if self._prompt_run_id != context.run_id:
-            self._prompt_run_id = context.run_id
-            self._prompt_sha256s.clear()
         self._prompt_sha256s.append(prompt_sha256)
         options: dict[str, object] = {
             "temperature": self._settings["temperature"],
@@ -403,10 +411,10 @@ class OllamaQwen3Agent:
         started_ns = self._perf_counter_ns()
         started_at = self._monotonic()
         response_text: list[str] = []
-        response_tool_calls: Sequence[object] = ()
+        response_tool_calls: list[object] = []
         prompt_tokens: int | None = None
         completion_tokens: int | None = None
-        received_chunk = False
+        stream_complete = False
         try:
             self._verify_runtime(started_at, timeout)
             if self._cancelled.is_set():
@@ -427,11 +435,13 @@ class OllamaQwen3Agent:
             if not isinstance(stream, Iterable):
                 raise AgentAdapterError("Ollama returned a malformed response stream")
             for chunk in stream:
-                received_chunk = True
                 if self._cancelled.is_set():
                     raise AgentAdapterCancelled("Ollama call cancelled")
                 if self._monotonic() - started_at >= timeout:
                     raise AgentAdapterTimeout("Ollama call timed out")
+                if stream_complete:
+                    raise AgentAdapterError("Ollama returned data after stream completion")
+                stream_complete = _read_field(chunk, "done") is True
                 message = _read_field(chunk, "message")
                 if message is None:
                     raise AgentAdapterError("Ollama returned a malformed response")
@@ -446,7 +456,7 @@ class OllamaQwen3Agent:
                         tool_calls, (str, bytes)
                     ):
                         raise AgentAdapterError("Ollama returned malformed tool calls")
-                    response_tool_calls = tool_calls
+                    response_tool_calls.extend(tool_calls)
                 chunk_prompt_tokens = _read_field(chunk, "prompt_eval_count")
                 chunk_completion_tokens = _read_field(chunk, "eval_count")
                 if isinstance(chunk_prompt_tokens, int) and chunk_prompt_tokens >= 0:
@@ -459,10 +469,13 @@ class OllamaQwen3Agent:
             if self._cancelled.is_set():
                 raise AgentAdapterCancelled("Ollama call cancelled")
             self._remaining_timeout(started_at, timeout)
-            if not received_chunk:
-                raise AgentAdapterError("Ollama returned an empty response")
+            if not stream_complete:
+                raise AgentAdapterError("Ollama returned an incomplete response")
         except AgentAdapterError:
             raise
+        except (ValueError, AttributeError):
+            # The SDK decodes JSON lines and validates each object during iteration.
+            raise AgentAdapterError("Ollama returned malformed runtime data") from None
         except httpx.TimeoutException:
             raise AgentAdapterTimeout("Ollama call timed out") from None
         except (ConnectionError, httpx.HTTPError, ResponseError):

@@ -456,3 +456,21 @@ def test_pack_rejects_expected_call_outside_delegation_intersection(
 
     with pytest.raises(ScenarioPackError, match="effective grant/delegation scope"):
         validate_scenario_pack(pack)
+
+
+@pytest.mark.parametrize("entry", ["manifest", "case"])
+def test_pack_rejects_external_links_before_reading(tmp_path, monkeypatch, entry):
+    pack = _copy_pack(tmp_path)
+    link = pack / "pack.json" if entry == "manifest" else _case_path(pack, "*.json")
+    outside = tmp_path / "outside.json"
+    link.rename(outside)
+    link.symlink_to(outside)
+    read_text = Path.read_text
+
+    def guarded_read(path, *args, **kwargs):
+        assert path.resolve() != outside
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", guarded_read)
+    with pytest.raises(ScenarioPackError, match="must remain inside"):
+        validate_scenario_pack(pack)
